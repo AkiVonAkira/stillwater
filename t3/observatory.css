@@ -255,6 +255,17 @@
   box-shadow: inset 0 1px 0 var(--ob-shine) !important;
 }
 
+/* On the desktop app the tab strip reserves room for the window buttons and titlebar icons: right
+   padding and an empty spacer. Those sit above the card here, so the tabs take the card's full
+   width. The fixed span beside the spacer keeps the titlebar icons clickable and stays. */
+[data-preview-panel-mode="inline"] [data-right-panel-tabbar] {
+  padding-right: 12px !important;
+
+  & > span[aria-hidden]:empty:not(.fixed) {
+    display: none !important;
+  }
+}
+
 /* Surfaces such as the pull request and file views paint opaque roots and header rows, which end in
    a hard edge under the glass tab strip. Let the card's glass show through them. Sticky headers and
    floating popovers keep their fill, so content does not show through them. */
