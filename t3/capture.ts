@@ -229,6 +229,12 @@ async function fixtureEnvironment(origin: string) {
     "POST /api/auth/websocket-ticket": { ticket: "fixture-ticket", expiresAt },
     "GET /api/orchestration/shell": shell,
   };
+  // Clients from the 2026-11-30 nightly load a thread's first window over HTTP before subscribing.
+  for (const thread of fixture.threads) {
+    const snapshot = { snapshotSequence: 1, projection: threadProjection(thread), historyCursor: null, hasMoreHistory: false, latestLocalTurnOrdinal: null };
+    http[`GET /api/orchestration/threads/${thread.id}`] = snapshot;
+    http[`GET /api/orchestration/threads/${thread.id}/bounded`] = snapshot;
+  }
   return { descriptor, config, shell, http, serverVersion: String(real.serverVersion) };
 }
 
@@ -252,7 +258,8 @@ function answerSocket(ws: WebSocketRoute, env: Environment, theme: Theme, traffi
         { version: 1, type: "environmentThemesUpdated", payload: { themes: [{ ...theme.json, id: theme.id }] } },
       ]);
     } else if (tag === "orchestration.subscribeShell") {
-      chunk(message.id, [{ kind: "synchronized" }]);
+      // Newer clients take the shell from this subscription instead of the HTTP route.
+      chunk(message.id, [{ kind: "snapshot", snapshot: env.shell }, { kind: "synchronized" }]);
     } else if (tag === "orchestration.subscribeThread") {
       const thread = fixture.threads.find((t) => t.id === payload.threadId);
       if (thread) {
@@ -320,7 +327,9 @@ async function withPage<T>(env: Environment, theme: Theme, viewport: Viewport, o
     const page = await context.newPage();
     const errors: Error[] = [];
     page.on("pageerror", (error) => errors.push(error));
-    await openThread(page, origin);
+    await openThread(page, origin).catch((error: Error) => {
+      throw new Error(`${error.message} RPCs: ${[...traffic.rpc].join(", ") || "none"}. Blocked: ${[...traffic.blocked].join(", ") || "none"}.`, { cause: error });
+    });
     await scrollChatToEnd(page);
     const result = await action(page);
     assert.equal(errors.length, 0, `Client errors: ${errors.map((error) => error.message).join("; ")}`);
@@ -725,7 +734,16 @@ async function main(): Promise<void> {
 
   const probeFile = arg("probe");
   if (probeFile) {
+    const layoutFile = arg("layout");
     await withPage(env, after, VIEWPORTS[0], origin, traffic, async (page) => {
+      if (layoutFile) {
+        await page.evaluate((layout) => {
+          for (const [key, value] of Object.entries(layout)) localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
+        }, JSON.parse(readFileSync(layoutFile, "utf8")) as Record<string, unknown>);
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.waitForSelector("[data-user-message-bubble]", { timeout: 20_000 });
+        await page.waitForTimeout(1_000);
+      }
       console.log(JSON.stringify(await probe(page, probeFile), null, 2));
       await page.mouse.move(VIEWPORTS[0].width - 3, VIEWPORTS[0].height - 100);
       await page.mouse.wheel(0, 1);
