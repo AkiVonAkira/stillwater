@@ -122,7 +122,9 @@
     },
     {
       "type": "packages",
-      "key": "PKGS"
+      "key": "PKGS",
+      // fastfetch skips winget by default. It costs about 3 s once, then reads its cache.
+      "disabled": []
     },
     "break",
     {
