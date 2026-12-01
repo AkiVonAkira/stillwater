@@ -21,7 +21,9 @@ if (-not $env:STILLWATER_FETCHED -and -not ($env:CURSOR_AGENT -or $env:CLAUDECOD
   $scripted = $extra | Where-Object {
     $_ -like '*.ps1' -or $_ -match '^(?i)-+(f|c|file|command|encodedcommand)$'
   }
-  if (-not $scripted) {
+  # Rex starts tabs as pwsh -NoExit -Command <shell integration>. -NoExit keeps it interactive.
+  $stays = $extra | Where-Object { $_ -match '^(?i)-+noe(x|xi|xit)?$' }
+  if ($stays -or -not $scripted) {
     if (Get-Command fastfetch -ErrorAction SilentlyContinue) {
       # Clear the "PowerShell 7.x" banner hosts print without -NoLogo.
       Clear-Host
