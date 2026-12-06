@@ -634,6 +634,8 @@ const SCROLL = `(async ({ step, frames }) => {
 
 // Stillwater measures about 1.08x and one `div:has(:hover)` rule pushes it to 1.27x, so 1.2x catches a rule like that.
 const BENCH_LIMIT = 1.2;
+/** A tab mount is noisier than scrolling: the theme measured 1.25x to 1.42x, the slow backdrop rule 2.3x to 4x. */
+const SETTINGS_TAB_LIMIT = 1.7;
 
 type Stage = { stage: string; recalcMs: number; recalcCount: number; layoutMs: number; frameP95Ms: number; runs: number[] };
 
@@ -719,6 +721,44 @@ async function bench(env: Environment, theme: Theme, origin: string, out: string
   console.log(`Theme ${verdict.themeOverBase}x base, ${verdict.afterSwitchOverBase}x after switching away. Bench report: ${path}`);
   assert(verdict.themeOverBase <= BENCH_LIMIT, `The theme makes scroll style recalc ${verdict.themeOverBase}x the base. Look for :has() or [class*=] rules that match timeline rows.`);
   assert(verdict.afterSwitchOverBase <= BENCH_LIMIT, `Style recalc stays at ${verdict.afterSwitchOverBase}x the base after the theme is removed.`);
+  await benchSettingsTab(env, baseTheme, full, seed, origin, reps, traffic);
+}
+
+/**
+ * Times Settings switching from General to Appearance, a tab that mounts a few thousand elements,
+ * from the click until the tab has painted. A :has() whose argument searches a subtree reruns on
+ * every insertion there: one such backdrop rule doubled this time while scrolling stayed flat, and
+ * Chromium does not book that cost as style recalc.
+ */
+async function benchSettingsTab(env: Environment, baseTheme: Theme, full: string, seed: string, origin: string, reps: number, traffic: Traffic): Promise<void> {
+  const tab = (name: string) => `(async () => {
+    const find = (text) => [...document.querySelectorAll("[data-slot='dialog-popup'] a, [data-slot='dialog-popup'] button")].find((el) => el.textContent.trim() === text);
+    const t0 = performance.now();
+    find(${JSON.stringify(name)}).click();
+    for (let i = 0; i < 400 && !(${JSON.stringify(name)} === "Appearance" ? find("Customize") : !find("Customize")); i++) await new Promise((r) => setTimeout(r, 2));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return performance.now() - t0;
+  })()`;
+  const times: Record<"base" | "theme", number[]> = { base: [], theme: [] };
+  // A fresh page per stage: swapping the sheet back to base in the same page kept the slow
+  // rule's cost, which hid the difference.
+  for (const name of ["base", "theme", "base", "theme"] as const) {
+    const theme: Theme = { ...baseTheme, json: { ...baseTheme.json, css: name === "base" ? seed : full } };
+    await withPage(env, theme, VIEWPORTS[1], origin, traffic, async (page) => {
+      await openDialog(page);
+      // The first open builds the tab's code and styles, so it is not counted.
+      for (let rep = 0; rep <= reps; rep++) {
+        await page.evaluate(tab("General"));
+        await page.waitForTimeout(200);
+        const ms = (await page.evaluate(tab("Appearance"))) as number;
+        if (rep > 0) times[name].push(ms);
+      }
+    });
+  }
+  const base = median(times.base), themed = median(times.theme);
+  const ratio = +(themed / base).toFixed(2);
+  console.log(`settings  General to Appearance: base ${base.toFixed(0)} ms, theme ${themed.toFixed(0)} ms, ${ratio}x`);
+  assert(ratio <= SETTINGS_TAB_LIMIT, `The theme makes opening Settings > Appearance ${ratio}x slower than the base. Look for a :has() whose argument searches a subtree, such as :root:has([attr]).`);
 }
 
 async function main(): Promise<void> {
