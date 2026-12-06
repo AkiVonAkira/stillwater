@@ -355,13 +355,14 @@ div:has(> [data-thread-terminal-drawer][data-terminal-owner="drawer"]) {
    reads as Stillwater over the backdrop. Focus swaps the edge for the composer's focus color. */
 /* A dialog opened from Settings, such as Sidebar thread rows, draws its own backdrop over the
    Settings one. Drop the second backdrop and the first one's blur while it is open, so the sidebar
-   stays sharp and shows each change as it is made. */
-:root:has([data-nested-dialog-open]) [data-base-ui-portal]:not(:has([data-nested-dialog-open])) > [data-slot="dialog-backdrop"] {
+   stays sharp and shows each change as it is made. A nested dialog's portal sits inside its
+   parent's portal. */
+[data-base-ui-portal] [data-base-ui-portal] > .dialog-backdrop {
   background: transparent !important;
   backdrop-filter: none !important;
 }
 
-[data-base-ui-portal]:has(> * [data-nested-dialog-open]) > [data-slot="dialog-backdrop"] {
+body > [data-base-ui-portal]:has([data-base-ui-portal] > .dialog-backdrop) > .dialog-backdrop {
   backdrop-filter: none !important;
 }
 
