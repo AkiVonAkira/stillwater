@@ -266,6 +266,13 @@
   }
 }
 
+/* Center a tab's capitals on its icon, whatever the font's ascent and descent. The label truncates
+   with overflow hidden, so equal padding keeps descenders inside it. */
+[data-right-panel-tabbar] [data-active-tab] span.truncate {
+  text-box: trim-both cap alphabetic;
+  padding-block: .3em;
+}
+
 /* A thread in the panel, such as a subagent, gets the main chat's 3rem side gutters from a viewport
    media query, however narrow the panel is. Give it T3's narrow 0.75rem gutter, so the text takes
    the panel's width up to the same lane cap as the main chat. */
@@ -346,6 +353,18 @@ div:has(> [data-thread-terminal-drawer][data-terminal-owner="drawer"]) {
 
 /* The lightbox's Back button is a black pill with a white ring. Give it the composer's glass so it
    reads as Stillwater over the backdrop. Focus swaps the edge for the composer's focus color. */
+/* A dialog opened from Settings, such as Sidebar thread rows, draws its own backdrop over the
+   Settings one. Drop the second backdrop and the first one's blur while it is open, so the sidebar
+   stays sharp and shows each change as it is made. */
+:root:has([data-nested-dialog-open]) [data-base-ui-portal]:not(:has([data-nested-dialog-open])) > [data-slot="dialog-backdrop"] {
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+[data-base-ui-portal]:has(> * [data-nested-dialog-open]) > [data-slot="dialog-backdrop"] {
+  backdrop-filter: none !important;
+}
+
 [data-slot="dialog-popup"]:not(.dialog-glass) > [data-slot="button"][aria-label^="Back"] {
   background: var(--ob-glass) !important;
   border-color: var(--ob-edge) !important;
