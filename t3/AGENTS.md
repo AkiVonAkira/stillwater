@@ -7,7 +7,7 @@
 - `palette.json` owns the colors. `npm run build` writes them into the theme as `--stillwater-*` CSS variables and as the dark color roles.
 - `t3/roles.ts` maps each T3 color role to a palette key. Tints that are not in the palette and the light variant stay explicit there.
 - `t3/observatory.css` owns the header and scrollbar gradient, glass cards, nested composer radii, question-card framing, and selected sidebar row shadow. Its tokens follow `packages/ui/src/tokens.css` in the Observatory checkout.
-- Fonts, font sizes, chat width, and sidebar layout are T3 client settings, not theme. The theme never sets them.
+- Fonts, font sizes, chat width, and sidebar layout are T3 client settings, not theme. The theme never sets them. It does widen the thread details card through `--thread-details-panel-width`, which ChatCanvas measures, and centers the chat lane on the window from spare lane padding, so the lane never narrows.
 
 ## Edit, build, apply
 
