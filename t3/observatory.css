@@ -469,7 +469,25 @@ body > [data-base-ui-portal]:has([data-base-ui-portal] > .dialog-backdrop) > .di
     flex: none !important;
     width: 100% !important;
     height: 40px !important;
+    flex-direction: row !important;
+    align-items: center;
     border-bottom: 1px solid var(--border);
+
+    /* The provider tabs scroll sideways; the Add provider button after them keeps a 32px square. */
+    & > :first-child {
+      flex: 1 1 auto !important;
+      align-self: stretch;
+      overflow: auto hidden !important;
+    }
+
+    & > :not(:first-child) {
+      flex: none !important;
+      padding: 0 6px 0 0 !important;
+
+      & > button {
+        width: 32px !important;
+      }
+    }
 
     & .min-h-full {
       flex-direction: row !important;
