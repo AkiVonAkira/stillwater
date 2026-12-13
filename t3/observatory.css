@@ -340,6 +340,33 @@
   box-shadow: inset 0 0 0 1px var(--ob-edge), inset 0 1px 0 var(--ob-shine) !important;
 }
 
+/* Two-line rows in a project folder (Labs > Two-line folder rows) put the title first, with its
+   badges and the time beside it. Match the cards: details, badges, and time on the first line, the
+   title alone on the second. Only a two-line row has a second div, the details line. The title is
+   the first line's span[dir], or the rename input while renaming. */
+[data-testid="sidebar-row-folder"]:has(> div + div) {
+  flex-flow: row wrap !important;
+  align-content: center;
+  align-items: center;
+  column-gap: 0.625rem;
+
+  & > div:first-child {
+    display: contents !important;
+  }
+
+  & > div:first-child > :is(span[dir], input) {
+    order: 1;
+    flex: 1 0 100% !important;
+    line-height: 1.5rem;
+  }
+
+  & > div:last-child {
+    order: -1;
+    flex: 1 1 0;
+    margin-top: 0 !important;
+  }
+}
+
 .chat-markdown code[data-inline-code] {
   background: color-mix(in srgb, var(--stillwater-accent) 12%, transparent) !important;
   border: 1px solid color-mix(in srgb, var(--stillwater-accent) 22%, transparent) !important;
