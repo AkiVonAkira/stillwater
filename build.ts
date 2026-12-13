@@ -55,8 +55,9 @@ function writeCss(palette: { [key: string]: Json }): string {
   return lines.join("\n");
 }
 
-// T3 themes accept at most 20,000 characters of CSS and cannot load files.
-const T3_CSS_LIMIT = 20_000;
+// T3 themes accept at most 100,000 characters of CSS (THEME_CSS_MAX_LENGTH in T3's
+// packages/contracts) and cannot load files.
+const T3_CSS_LIMIT = 100_000;
 
 function t3CssProblems(css: string): string[] {
   const problems: string[] = [];

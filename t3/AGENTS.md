@@ -13,7 +13,7 @@
 
 1. Call the `t3_theme_read` MCP tool for the current color roles, CSS limits, and stable selectors. Use only those selectors, or a `data-*` attribute you confirmed with `npm run t3:capture -- --probe <file.js>`.
 2. Edit `t3/observatory.css` or `t3/roles.ts`.
-3. `npm run build` writes the theme and fails when the CSS breaks a T3 rule: more than 20,000 characters, `@import`, `image-set()`, or a `url()` that is not `data:` or `#id`. `npm run build:check` fails when a committed generated file is stale.
+3. `npm run build` writes the theme and fails when the CSS breaks a T3 rule: more than 100,000 characters (T3's `THEME_CSS_MAX_LENGTH`), `@import`, `image-set()`, or a `url()` that is not `data:` or `#id`. `npm run build:check` fails when a committed generated file is stale.
 4. `npm run t3:capture` screenshots the installed T3 client, before and after. See below.
 5. `npm run t3:apply` builds and runs the real installer (`install.ps1 t3` or `install.sh t3`), which publishes and selects the `stillwater` theme. The plain installer needs no Node. It copies the committed JSON.
 

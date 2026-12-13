@@ -340,13 +340,13 @@
   box-shadow: inset 0 0 0 1px var(--ob-edge), inset 0 1px 0 var(--ob-shine) !important;
 }
 
-/* A row in a thread group draws the card's lines in another order: the title's line first, then
-   every other item on one line under it, with the pull request and provider icon moved to its end.
-   Put them back in the card layout's order: environment, worktree, group icon, pin, spacer,
-   subagents, status, and provider on the first line, then the title, issues, and pull request.
+/* A row in a thread group draws the title's line first, then every other item on one line under
+   it. Lay it out like a card instead: environment, worktree, group icon, spacer, subagents, issues,
+   pin, pull request, status, and provider on the first line, and the title alone on the second.
    Both lines become display: contents, so their items share one wrapping row that ::after breaks.
-   Items carry no ids, so they are found by place: the second line's spacer is its empty span, and
-   the pull request is its inline button. */
+   Items carry no ids, so they are found by place: the second line's spacer is its empty span, the
+   pull request is its inline button, the provider icon ends that line, and the status slot ends
+   the title's line. */
 [data-testid="sidebar-row-outline"]:has(> div + div) {
   flex-flow: row wrap !important;
   align-content: center;
@@ -356,7 +356,7 @@
 
   &::after {
     content: "";
-    order: 5;
+    order: 8;
     flex-basis: 100%;
   }
 
@@ -364,21 +364,21 @@
     display: contents !important;
   }
 
-  /* The title's line: the group icon, the title, its line's items, the pin, and the status slot. */
+  /* The title's line: the group icon, the title, then its badges and pin, then the status slot. */
   & > div:first-child > * {
-    order: 7;
+    order: 4;
   }
-  & > div:first-child > :is(img, svg[role="img"]) {
+  & > div:first-child > img {
     order: 2;
   }
   & > div:first-child > :is(span[dir], input) {
-    order: 6;
-    flex: 1 1 0;
+    order: 9;
+    flex: 1 1 100%;
     min-width: 0;
     line-height: 1.5rem;
   }
   & > div:first-child > :last-child {
-    order: 4;
+    order: 6;
     margin-inline-start: 0 !important;
   }
 
@@ -392,12 +392,67 @@
   & > div:last-child > :empty {
     flex: 1 1 0;
   }
+  & > div:last-child > [data-slot="inline-button"] {
+    order: 5;
+  }
   & > div:last-child > :last-child {
-    order: 4;
+    order: 7;
     margin-inline-start: 0.25rem;
   }
-  & > div:last-child > [data-slot="inline-button"] {
-    order: 8;
+}
+
+/* Outline rows show the status icon without its word. The row's accessible label names the status
+   between the title and the group, so the word comes from there. The build collapses whitespace
+   and commas in strings, so they are escapes: \2c is a comma and \20 a space, or \000020 before a
+   letter that is also a hex digit, such as the D of Done. */
+[data-testid="sidebar-row-outline"] {
+  &[aria-label*="\2c\20Working\2c"] { --sw-status: "Working"; }
+  &[aria-label*="\2c\20Setting\20up\2c"] { --sw-status: "Setting\20up"; }
+  &[aria-label*="\2c\20Goal\2c"] { --sw-status: "Goal"; }
+  &[aria-label*="\2c\20Waiting\2c"] { --sw-status: "Waiting"; }
+  &[aria-label*="\2c\000020Approval\2c"] { --sw-status: "Approval"; }
+  &[aria-label*="\2c\20Input\2c"] { --sw-status: "Input"; }
+  &[aria-label*="\2c\20Request\2c"] { --sw-status: "Request"; }
+  &[aria-label*="\2c\20Limited\2c"] { --sw-status: "Limited"; }
+  &[aria-label*="\2c\000020Failed\2c"] { --sw-status: "Failed"; }
+  &[aria-label*="\2c\000020Done\2c"] { --sw-status: "Done"; }
+  &[aria-label*="\2c\000020Connecting\2c"] { --sw-status: "Connecting"; }
+  &[aria-label*="\2c\20Reconnecting\2c"] { --sw-status: "Reconnecting"; }
+  &[aria-label*="\2c\20Offline\2c"] { --sw-status: "Offline"; }
+
+  & > div:first-child > :last-child > span:first-child > span:has(> svg)::after {
+    content: var(--sw-status, none);
+    translate: var(--sw-status-nudge, none);
+  }
+}
+
+/* A card's status: its icon, then its word. */
+[data-testid="sidebar-row-card"]
+  span:has(
+    > svg:is(
+      .lucide-circle-check,
+      .lucide-circle-dashed,
+      .lucide-circle-dot-dashed,
+      .lucide-message-circle-question,
+      .lucide-user-round,
+      .lucide-shield-question,
+      .lucide-circle-alert
+    )
+  ) {
+  translate: var(--sw-status-nudge, none);
+
+  & > svg {
+    translate: var(--sw-status-lift, none);
+  }
+}
+
+/* At 1x, Windows text rendering puts the status word's capitals 1.5px above its icon's middle.
+   Move the word down 1px and keep the icon in line with the row's other icons. Transforms leave
+   the layout alone. Denser screens already center it. */
+@media (max-resolution: 1.49dppx) {
+  :root {
+    --sw-status-nudge: 0 1px;
+    --sw-status-lift: 0 -1px;
   }
 }
 
