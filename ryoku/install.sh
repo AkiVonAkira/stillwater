@@ -75,6 +75,11 @@ case "$ACTION" in
       mv "$tmp" "$theme_json"
     fi
     apply_fish
+    # Ryogami's theme.policy owns the colour choice; shell.json's theme only mirrors it.
+    if stillwater_has_cmd ryogami; then
+      stillwater_run ryogami settings set theme.staticTheme stillwater || true
+      stillwater_run ryogami settings set theme.policy fixed || true
+    fi
     if stillwater_has_cmd ryoku-shell; then
       stillwater_run ryoku-shell theme stillwater || true
     fi

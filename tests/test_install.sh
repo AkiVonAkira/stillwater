@@ -477,8 +477,16 @@ grep -q '#000000' "$TMP/.config/kitty/current-theme.conf" || fail "Ryoku kitty s
 if [[ "$(stillwater_platform)" == linux ]]; then
   mkdir -p "$TMP/.config/fish" "$TMP/.local/share/ryoku"
   printf '%s\n' 'set -g foo bar' >"$TMP/.config/fish/user.fish"
-  "$BASH_EXE" "$ROOT/install.sh" ryoku >/dev/null
-  "$BASH_EXE" "$ROOT/install.sh" ryoku >/dev/null
+  ryoku_bin="$TMP/ryoku-bin"
+  mkdir -p "$ryoku_bin"
+  for cmd in ryogami ryoku-shell; do
+    printf '#!/usr/bin/env bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s/ryoku-calls"\n' "$cmd" "$TMP" >"$ryoku_bin/$cmd"
+    chmod +x "$ryoku_bin/$cmd"
+  done
+  PATH="$ryoku_bin:$PATH" "$BASH_EXE" "$ROOT/install.sh" ryoku >/dev/null
+  PATH="$ryoku_bin:$PATH" "$BASH_EXE" "$ROOT/install.sh" ryoku >/dev/null
+  grep -qx 'ryogami settings set theme.policy fixed' "$TMP/ryoku-calls" || fail "Ryoku should set the fixed colour policy"
+  grep -qx 'ryogami settings set theme.staticTheme stillwater' "$TMP/ryoku-calls" || fail "Ryoku should pick Stillwater as the fixed scheme"
   grep -q 'fish_color_command 5aa8b4' "$TMP/.config/fish/stillwater.fish" || fail "Ryoku fish palette missing"
   [[ "$(grep -c 'stillwater.fish' "$TMP/.config/fish/user.fish")" == 1 ]] || fail "user.fish should source Stillwater once"
   grep -q 'set -g foo bar' "$TMP/.config/fish/user.fish" || fail "user.fish should keep the user's lines"
