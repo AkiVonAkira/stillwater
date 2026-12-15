@@ -141,10 +141,6 @@
     animation: none;
     opacity: .85;
   }
-
-  [data-model-picker-provider] [aria-pressed]::after {
-    transition: none;
-  }
 }
 
 /* Stillwater's sky already marks the sidebar header, so the Nightly pill is hidden. T3 wraps it in
@@ -561,13 +557,9 @@ body > [data-base-ui-portal]:has([data-base-ui-portal] > .dialog-backdrop) > .di
   box-shadow: none !important;
 }
 
-/* One-column model picker, after T3 Clawd (THIRD_PARTY_NOTICES.md): provider tabs on top, a model
-   list that keeps a fixed height and scrolls, and the effort levels as a segmented bar below it.
-   The row holding the list and effort columns has no attribute, so it is found from the list. */
-[data-slot="popover-popup"]:has([data-model-picker-content]) {
-  width: min(380px, 100vw - 24px) !important;
-}
-
+/* Model picker, after T3 Clawd (THIRD_PARTY_NOTICES.md): the fork's frontend lays out search, the provider row, the list, and the effort
+   buttons itself at its own width. The theme keeps the list at a fixed height, so the picker does
+   not jump between providers, and styles the effort levels as a segmented bar below it. */
 [data-slot="popover-viewport"] div:has(> [data-model-picker-content]) {
   flex-direction: column !important;
   height: min(470px, var(--available-height, 470px) - 48px) !important;
@@ -580,85 +572,6 @@ body > [data-base-ui-portal]:has([data-base-ui-portal] > .dialog-backdrop) > .di
   max-width: none !important;
   height: auto !important;
   min-height: 0 !important;
-
-  & > [data-model-picker-sidebar] {
-    flex: none !important;
-    width: 100% !important;
-    height: 40px !important;
-    flex-direction: row !important;
-    align-items: center;
-    border-bottom: 1px solid var(--border);
-
-    /* The provider tabs scroll sideways; the Add provider button after them keeps a 32px square. */
-    & > :first-child {
-      flex: 1 1 auto !important;
-      align-self: stretch;
-      overflow: auto hidden !important;
-    }
-
-    & > :not(:first-child) {
-      flex: none !important;
-      padding: 0 6px 0 0 !important;
-
-      & > button {
-        width: 32px !important;
-      }
-    }
-
-    & .min-h-full {
-      flex-direction: row !important;
-      align-items: center;
-      height: 100%;
-      min-height: 0 !important;
-      padding: 4px 6px !important;
-    }
-
-    & .border-b {
-      align-self: stretch;
-      margin: 6px 2px;
-      border: 0 !important;
-      border-left: 1px solid var(--border) !important;
-    }
-  }
-
-  & [data-model-picker-provider] {
-    width: 32px !important;
-  }
-
-  & [data-model-picker-selected-indicator] {
-    display: none !important;
-  }
-
-  & > [data-model-picker-sidebar] + div {
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    border-left: 0 !important;
-  }
-}
-
-/* The active provider tab gets an accent underline in place of the vertical rail indicator. */
-[data-model-picker-provider] [aria-pressed] {
-  position: relative;
-  overflow: visible;
-
-  &::after {
-    content: "";
-    position: absolute;
-    bottom: -3px;
-    left: calc(50% - 7px);
-    width: 14px;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--stillwater-accent);
-    opacity: 0;
-    scale: .3 1;
-    transition: opacity .18s, scale .22s cubic-bezier(.2, .8, .2, 1);
-  }
-
-  &[aria-pressed="true"]::after {
-    opacity: 1;
-    scale: 1;
-  }
 }
 
 [data-model-picker-effort] {
