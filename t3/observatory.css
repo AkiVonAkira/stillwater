@@ -256,9 +256,12 @@
 }
 
 /* On the desktop app the tab strip reserves room for the window buttons and titlebar icons: right
-   padding and an empty spacer. Those sit above the card here, so the tabs take the card's full
-   width. The fixed span beside the spacer keeps the titlebar icons clickable and stays. */
+   padding, an empty spacer, and the titlebar's height. Those sit above the card here, so the tabs
+   take the card's full width and a compact row. The fixed span beside the spacer keeps the
+   titlebar icons clickable and stays. */
 [data-preview-panel-mode="inline"] [data-right-panel-tabbar] {
+  height: 40px !important;
+  min-height: 40px !important;
   padding-right: 12px !important;
 
   & > span[aria-hidden]:empty:not(.fixed) {
