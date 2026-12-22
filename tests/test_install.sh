@@ -593,4 +593,8 @@ grep -q 'name: Stillwater' "$harbor_data/themes/Stillwater.harborstyle" || fail 
 grep -q 'layout: sidebar' "$harbor_data/themes/Stillwater.harborstyle" || fail "Harbor theme should use the sidebar layout"
 printf '%s\n' "$out" | grep -q 'Import Stillwater.harborstyle' || fail "Harbor next step"
 
+# An adapter run on its own, without install.sh exporting STILLWATER_ROOT, finds the repo itself.
+out="$(env -u STILLWATER_ROOT "$BASH_EXE" "$ROOT/t3/install.sh" status 2>&1)" || fail "t3/install.sh status run directly exited non-zero: $out"
+printf '%s\n' "$out" | grep -q 'unbound variable' && fail "t3/install.sh status run directly: $out"
+
 echo "ok"

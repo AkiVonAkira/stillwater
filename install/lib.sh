@@ -1,5 +1,8 @@
 # Shared helpers for Stillwater install scripts. Sourced by install.sh and */install.sh.
 
+: "${STILLWATER_ROOT:=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+export STILLWATER_ROOT
+
 stillwater_platform() {
   case "$(uname -s 2>/dev/null)" in
     Darwin) echo darwin ;;

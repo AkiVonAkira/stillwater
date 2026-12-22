@@ -1,5 +1,7 @@
 # Shared helpers for Stillwater install scripts. Dotted from install.ps1 and */install.ps1.
 
+if (-not $env:STILLWATER_ROOT) { $env:STILLWATER_ROOT = Split-Path -Parent $PSScriptRoot }
+
 function Get-StillwaterPlatform {
   if ($env:OS -match "Windows") { return "windows" }
   switch ([System.Environment]::OSVersion.Platform) {

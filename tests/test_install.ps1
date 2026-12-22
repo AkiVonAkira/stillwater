@@ -22,6 +22,19 @@ function Invoke-Installer {
 try {
   $version = (Get-Content -Raw (Join-Path $Root "palette.json") | ConvertFrom-Json).version
 
+  # An adapter run on its own, without install.ps1 setting STILLWATER_ROOT, finds the repo itself.
+  # YASB's status reads the palette version, and fails without exiting non-zero when it cannot.
+  $adapterHome = Join-Path $Tmp "adapter-home"
+  New-Item -ItemType Directory -Force -Path (Join-Path $adapterHome ".config\yasb") | Out-Null
+  Set-Content -LiteralPath (Join-Path $adapterHome ".config\yasb\styles.css") -Value @(":root {", "  --background: #ff00ff;", "}")
+  $saved = @{ Root = $env:STILLWATER_ROOT; Home = $env:STILLWATER_HOME }
+  Remove-Item Env:STILLWATER_ROOT -ErrorAction SilentlyContinue
+  $env:STILLWATER_HOME = $adapterHome
+  $out = & pwsh -NoProfile -File (Join-Path $Root "yasb\install.ps1") -Action status 2>&1 | Out-String
+  $env:STILLWATER_ROOT = $saved.Root
+  $env:STILLWATER_HOME = $saved.Home
+  if ($out -notmatch "yasb\|YASB\|found" -or $out -match "Cannot bind") { Fail "yasb\install.ps1 status run on its own: $out" }
+
   $r = Invoke-Installer -List
   if ($r.Code -ne 0) { Fail "-List exited $($r.Code): $($r.Out)" }
   if ($r.Out -notmatch "Stillwater\s+windows\s+$([regex]::Escape($version))") { Fail "-List should show the OS and version" }
