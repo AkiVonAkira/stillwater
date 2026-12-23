@@ -255,6 +255,26 @@
   box-shadow: inset 0 1px 0 var(--ob-shine) !important;
 }
 
+/* The thread details card starts level with the panel card, right under the header. T3 places it 12px
+   lower beside the chat and 8px lower as a popover. The find bar opens above it, so it moves up too.
+   T3 places the card below the bar's measured bottom edge, so the padding keeps 12px between them. */
+[data-thread-details-panel="inline"],
+[data-chat-header] ~ div [data-thread-find-bar] {
+  margin-top: -12px !important;
+}
+
+[data-chat-header] ~ div [data-thread-find-bar] {
+  padding-bottom: 12px !important;
+}
+
+[data-slot="popover-popup"]:has([data-thread-details-panel="popover"]) {
+  border-width: 0 !important;
+
+  & > [data-slot="popover-viewport"] {
+    padding-top: 0 !important;
+  }
+}
+
 /* On the desktop app the tab strip reserves room for the window buttons and titlebar icons: right
    padding, an empty spacer, and the titlebar's height. Those sit above the card here, so the tabs
    take the card's full width and a compact row. The fixed span beside the spacer keeps the
@@ -528,7 +548,7 @@ body > [data-base-ui-portal]:has([data-base-ui-portal] > .dialog-backdrop) > .di
   backdrop-filter: none !important;
 }
 
-[data-slot="dialog-popup"]:not(.dialog-glass) > [data-slot="button"][aria-label^="Back"] {
+:is([data-slot="dialog-popup"]:not(.dialog-glass), [data-slot="media-dialog-popup"]) > [data-slot="button"][aria-label^="Back"] {
   background: var(--ob-glass) !important;
   border-color: var(--ob-edge) !important;
   border-radius: 8px !important;
@@ -537,11 +557,11 @@ body > [data-base-ui-portal]:has([data-base-ui-portal] > .dialog-backdrop) > .di
   box-shadow: var(--ob-shadow) !important;
 }
 
-[data-slot="dialog-popup"]:not(.dialog-glass) > [data-slot="button"][aria-label^="Back"]:is(:hover, [data-pressed]) {
+:is([data-slot="dialog-popup"]:not(.dialog-glass), [data-slot="media-dialog-popup"]) > [data-slot="button"][aria-label^="Back"]:is(:hover, [data-pressed]) {
   background: var(--ob-sheet) !important;
 }
 
-[data-slot="dialog-popup"]:not(.dialog-glass) > [data-slot="button"][aria-label^="Back"]:focus-visible {
+:is([data-slot="dialog-popup"]:not(.dialog-glass), [data-slot="media-dialog-popup"]) > [data-slot="button"][aria-label^="Back"]:focus-visible {
   border-color: var(--ob-focus) !important;
 }
 

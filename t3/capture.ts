@@ -213,7 +213,8 @@ async function fixtureEnvironment(origin: string) {
     auth,
     cwd: "C:/fixture",
     keybindingsConfigPath: "C:/fixture/keybindings.json",
-    keybindings: [],
+    keybindings: [{ command: "chat.find", shortcut: { key: "f", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, modKey: true } }],
+    threadFind: true,
     issues: [],
     providers: [
       provider("codex", "codex", [["gpt-5.4", "GPT-5.4"], ["gpt-5.4-mini", "GPT-5.4 Mini"], ["gpt-5.3-codex", "GPT-5.3 Codex"]]),
@@ -531,7 +532,7 @@ async function captureTheme(env: Environment, label: string, theme: Theme, origi
         assert(rowBox, "The selected sidebar row is not on screen.");
         await clip(page, `${viewport.name}-row`, { x: 0, y: Math.max(0, rowBox.y - 60), width: 260, height: 170 });
         await page.locator(".chat-markdown img").last().click();
-        const lightbox = page.locator("[data-slot='dialog-popup']");
+        const lightbox = page.locator("[data-slot='dialog-popup'], [data-slot='media-dialog-popup']");
         await lightbox.waitFor({ state: "visible", timeout: 5_000 });
         await page.waitForTimeout(400);
         await shot(page, `${viewport.name}-lightbox`);
