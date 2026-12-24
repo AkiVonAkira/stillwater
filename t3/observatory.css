@@ -587,28 +587,28 @@ body > [data-base-ui-portal]:has([data-base-ui-portal] > .dialog-backdrop) > .di
   box-shadow: none !important;
 }
 
-/* One-column model picker, after T3 Clawd (THIRD_PARTY_NOTICES.md): provider tabs on top, a model
-   list that keeps a fixed height and scrolls, and the effort levels as a segmented bar below it.
-   The row holding the list and effort columns has no attribute, so it is found from the list.
-   Rules that start from `[data-model-picker-content] > [data-model-picker-sidebar]` match only T3's
-   bundled picker. Kayzel's frontend fork nests the provider row deeper and sets its own width, so
-   on the fork these rules match nothing and the fixed list height and effort bar still apply. */
-[data-slot="popover-popup"]:has([data-model-picker-content] > [data-model-picker-sidebar]) {
-  width: min(380px, 100vw - 24px) !important;
-}
-
-[data-slot="popover-viewport"] div:has(> [data-model-picker-content]) {
+/* One-column picker after T3 Clawd (THIRD_PARTY_NOTICES.md). Only bundled T3 ends the row with
+   effort. The fork includes its footer in that row and measures the whole box before positioning. */
+[data-slot="popover-viewport"] div:has(> [data-model-picker-content] + [data-model-picker-effort]:last-child) {
   flex-direction: column !important;
-  height: min(470px, var(--available-height, 470px) - 48px) !important;
+  width: min(380px, 100vw - 24px) !important;
+  height: min(470px, 100dvh - 64px) !important;
+
+  & > [data-model-picker-content] {
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
 }
 
 [data-model-picker-content] {
-  flex: 1 1 0 !important;
   flex-direction: column !important;
-  width: 100% !important;
-  max-width: none !important;
-  height: auto !important;
-  min-height: 0 !important;
+
+  &:only-child {
+    width: calc(100vw - 24px) !important;
+  }
 
   & > [data-model-picker-sidebar] {
     flex: none !important;

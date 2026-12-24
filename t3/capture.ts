@@ -560,6 +560,24 @@ async function captureTheme(env: Environment, label: string, theme: Theme, origi
         await shot(page, `${viewport.name}-menu`);
         await openDialog(page);
         await shot(page, `${viewport.name}-dialog`);
+        await page.goto(`${origin}/settings/threads#text-generation`, { waitUntil: "domcontentloaded" });
+        await page.locator("#text-generation:focus").waitFor({ timeout: 10_000 });
+        await page.locator("#text-generation [data-chat-provider-model-picker]").click();
+        const picker = page.locator("[data-model-picker-content]");
+        await picker.getByRole("option").first().waitFor({ timeout: 5_000 });
+        const popup = page.locator("[data-slot='popover-popup']").filter({ has: picker });
+        await popup.evaluate(async (el) => {
+          await Promise.all(el.getAnimations().map((animation) => animation.finished));
+        });
+        await shot(page, `${viewport.name}-text-generation`);
+        if (label === "after") {
+          const gap = await popup.evaluate((el) => el.clientHeight - el.querySelector("[data-model-picker-content]")!.clientHeight);
+          assert(gap <= 2, `Text generation leaves ${gap}px below the model list. Only a picker with effort controls needs a fixed height.`);
+          await picker.getByRole("combobox").fill("Sonnet");
+          const result = picker.getByText(/Sonnet/);
+          await result.waitFor({ timeout: 5_000 });
+          assert(await result.evaluate((el) => el.scrollWidth <= el.clientWidth), "Text generation clips the model name during search.");
+        }
         await page.keyboard.press("Escape");
         await page.goto(`${origin}/${ENVIRONMENT_ID}/${fixture.questionThreadId}`, { waitUntil: "domcontentloaded" });
         await page.locator("[data-pending-user-input-toggle]").waitFor({ state: "visible", timeout: 10_000 });
