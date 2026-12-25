@@ -70,8 +70,24 @@ function Test-StillwaterAnyDir([string[]]$Dirs) {
   return $false
 }
 
+# True when Dest is a link into this checkout, which already holds the files.
+function Test-StillwaterSamePath([string]$Src, [string]$Dest) {
+  if (-not (Test-Path -LiteralPath $Dest)) { return $false }
+  $real = foreach ($path in $Src, $Dest) {
+    $full = [System.IO.Path]::GetFullPath($path)
+    $at = [System.IO.Path]::GetPathRoot($full)
+    foreach ($part in $full.Substring($at.Length).Split([char[]]"\/", [StringSplitOptions]::RemoveEmptyEntries)) {
+      $at = Join-Path $at $part
+      $link = (Get-Item -LiteralPath $at -Force).ResolveLinkTarget($true)
+      if ($link) { $at = $link.FullName }
+    }
+    $at
+  }
+  return $real[0] -eq $real[1]
+}
+
 function Copy-StillwaterTree([string]$Src, [string]$Dest) {
-  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
+  if ($env:STILLWATER_DRY_RUN -eq "1" -or (Test-StillwaterSamePath $Src $Dest)) { return }
   $parent = Split-Path -Parent $Dest
   New-Item -ItemType Directory -Force -Path $parent | Out-Null
   if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Recurse -Force }
@@ -79,7 +95,7 @@ function Copy-StillwaterTree([string]$Src, [string]$Dest) {
 }
 
 function Copy-StillwaterFile([string]$Src, [string]$Dest) {
-  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
+  if ($env:STILLWATER_DRY_RUN -eq "1" -or (Test-StillwaterSamePath $Src $Dest)) { return }
   $parent = Split-Path -Parent $Dest
   New-Item -ItemType Directory -Force -Path $parent | Out-Null
   Copy-Item -Force -LiteralPath $Src -Destination $Dest

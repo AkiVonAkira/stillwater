@@ -184,7 +184,7 @@ stillwater_json_set() {
 stillwater_copy_tree() {
   local src="$1"
   local dest="$2"
-  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
+  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || "$src" -ef "$dest" ]]; then
     return 0
   fi
   mkdir -p "$(dirname "$dest")"
@@ -193,10 +193,11 @@ stillwater_copy_tree() {
   cp -a "$src"/. "$dest"/
 }
 
+# A destination linked to this checkout already holds the file.
 stillwater_copy_file() {
   local src="$1"
   local dest="$2"
-  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
+  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || "$src" -ef "$dest" ]]; then
     return 0
   fi
   mkdir -p "$(dirname "$dest")"
