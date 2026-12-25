@@ -18,16 +18,18 @@ theme_dest() {
 }
 
 profile_dest() {
-  printf '%s\n' "$HOME/Documents/PowerShell/Microsoft.PowerShell_profile.ps1"
+  printf '%s\n' "$(stillwater_documents)/PowerShell/Microsoft.PowerShell_profile.ps1"
 }
 
 found() {
-  # Profile path is Documents/PowerShell, which is Windows PowerShell 7.
-  # Host pwsh on Linux (including GitHub-hosted Ubuntu) is not that install.
-  if [[ "$(stillwater_platform)" == windows ]] && stillwater_any_cmd pwsh powershell; then
-    return 0
+  # The install replaces the PowerShell profile, so PowerShell alone, which every Windows has, is not enough.
+  local profile
+  profile="$(profile_dest)"
+  # The profile path is the one PowerShell 7 reads on Windows. A pwsh on Linux keeps its profile elsewhere.
+  if [[ "$(stillwater_platform)" != windows && ! -d "${profile%/*}" ]]; then
+    return 1
   fi
-  stillwater_any_dir "$HOME/Documents/PowerShell"
+  stillwater_has_cmd starship || [[ -f "$(theme_dest)" ]] || grep -qs 'starship init' "$profile"
 }
 
 case "$ACTION" in

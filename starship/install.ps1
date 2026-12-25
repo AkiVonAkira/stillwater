@@ -20,15 +20,17 @@ function Get-StarshipThemeDest {
 }
 
 function Get-StarshipProfileDest {
-  Join-Path $env:USERPROFILE "Documents\PowerShell\Microsoft.PowerShell_profile.ps1"
+  Join-Path (Get-StillwaterDocuments) "PowerShell\Microsoft.PowerShell_profile.ps1"
 }
 
 function Test-StarshipFound {
-  if ((Get-StillwaterPlatform) -eq "windows" -and (Test-StillwaterAnyCommand @("pwsh", "powershell"))) {
-    return $true
+  # The install replaces the PowerShell profile, so PowerShell alone, which every Windows has, is not enough.
+  $profileDest = Get-StarshipProfileDest
+  if ((Get-StillwaterPlatform) -ne "windows" -and -not (Test-Path -LiteralPath (Split-Path -Parent $profileDest) -PathType Container)) {
+    return $false
   }
-  $docs = Join-Path $env:USERPROFILE "Documents\PowerShell"
-  return (Test-Path -LiteralPath $docs -PathType Container)
+  if ((Test-StillwaterCommand "starship") -or (Test-Path -LiteralPath (Get-StarshipThemeDest) -PathType Leaf)) { return $true }
+  return (Test-Path -LiteralPath $profileDest -PathType Leaf) -and [bool](Select-String -LiteralPath $profileDest -Pattern "starship init" -SimpleMatch -Quiet)
 }
 
 switch ($Action) {
