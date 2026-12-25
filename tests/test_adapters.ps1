@@ -185,6 +185,29 @@ try {
   if ($r.Code -eq 0) { Fail "an extensions.json that is not a list should fail: $($r.Out)" }
   if ((Read-File ".cursor/extensions/extensions.json") -cne '{"oops": 1}') { Fail "an extensions.json that is not a list should stay as it is" }
 
+  # A config with Windows line ends keeps them, in the lines the installer adds too.
+  $crlf = [ordered]@{
+    "$roaming/Code/User/settings.json" = "{`r`n  `"a`": 1`r`n}`r`n"
+    ".cursor/extensions/.obsolete" = "{`r`n  `"a.old-1.0.0`": true,`r`n  `"kayzel.stillwater-theme-0.1.0`": true`r`n}`r`n"
+    ".cursor/extensions/extensions.json" = "[`r`n  {`"identifier`":{`"id`":`"a.first`"}}`r`n]`r`n"
+    ".config/kitty/kitty.conf" = "scrollback_lines 5`r`nfont_size 11"
+    ".config/btop/btop.conf" = "color_theme = `"Default`"`r`nvim_keys = true`r`n"
+    ".config/ghostty/config" = "config-file = ?user.conf`r`n"
+    ".config/ghostty/user.conf" = "font-size = 11`r`ntitle = x"
+    ".config/helix/config.toml" = "[editor]`r`nmouse = false`r`n"
+    "AppData/Local/Superlogical/Rex/config.ini" = "[server]`r`ntailscale_enabled = true`r`n"
+  }
+  $H = Join-Path $Tmp "crlf"
+  $env:STILLWATER_HOME = $H
+  foreach ($path in $crlf.Keys) { Put $path $crlf[$path] }
+  $r = Invoke-Installer $Installer -All
+  if ($r.Code -ne 0) { Fail "-All over configs with Windows line ends exited $($r.Code): $($r.Out)" }
+  foreach ($path in $crlf.Keys) {
+    $text = Read-File $path
+    if ($path -ne ".config/ghostty/config" -and $text -ceq $crlf[$path]) { Fail "$path should change" }
+    if ($text -match '(?<!\r)\n') { Fail "$path had Windows line ends, and now mixes them: $($text | ConvertTo-Json)" }
+  }
+
   # A theme folder linked to this checkout installs over itself without deleting it. A junction needs no admin rights.
   $repo = Join-Path $Tmp "repo"
   $env:STILLWATER_HOME = Join-Path $Tmp "linked"

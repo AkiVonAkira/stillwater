@@ -2,10 +2,12 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Installer = Join-Path $Root "install.ps1"
-& (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot "test_adapters.ps1")
-if ($LASTEXITCODE -ne 0) { exit 1 }
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ("stillwater-test-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $Tmp | Out-Null
+$adapterLog = "$Tmp-adapters.log"
+$adapters = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList "-NoProfile", "-File", "`"$(Join-Path $PSScriptRoot "test_adapters.ps1")`"" -NoNewWindow -PassThru -RedirectStandardOutput $adapterLog
+# Without a read of the handle here, ExitCode stays empty.
+$null = $adapters.Handle
 $env:STILLWATER_HOME = $Tmp
 # Apps on this machine's PATH would count as found.
 $env:PATH = if ($IsWindows) { "$PSHOME;$env:SystemRoot\System32" } else { $PSHOME }
@@ -108,12 +110,39 @@ try {
   $null = Invoke-Installer rex
   if ([IO.File]::ReadAllLines($rexConf)[0] -ne "dark_theme_color_palette = stillwater") { Fail "Rex should add missing keys before the first section" }
 
+  # PowerShell and its Documents folder do not mean Starship is there.
+  $profileFile = Join-Path $Tmp "Documents\PowerShell\Microsoft.PowerShell_profile.ps1"
+  New-Item -ItemType Directory -Force -Path (Split-Path $profileFile) | Out-Null
+  function Get-StarshipApp { ((& pwsh -NoProfile -File (Join-Path $Root "starship\install.ps1") -Action status) -split "\|")[2] }
+  [IO.File]::WriteAllText($profileFile, "Set-Alias ll ls`n")
+  if ((Get-StarshipApp) -ne "skip") { Fail "a PowerShell profile without Starship should skip Starship" }
+  [IO.File]::WriteAllText($profileFile, "Invoke-Expression (&starship init powershell)`n")
+  if ((Get-StarshipApp) -ne "found") { Fail "a PowerShell profile that starts Starship should count" }
+  Remove-Item -LiteralPath $profileFile
+  [IO.File]::WriteAllText((Join-Path $Tmp ".config\starship.toml"), "add_newline = true`n")
+  if ((Get-StarshipApp) -ne "found") { Fail "a starship.toml should count as Starship" }
+
+  # The profile folder is the one PowerShell itself reads, wherever Documents is.
+  if ($IsWindows) {
+    $documents = & {
+      . (Join-Path $Root "install/lib.ps1")
+      $env:STILLWATER_HOME = ""
+      Get-StillwaterDocuments
+      $env:STILLWATER_HOME = $Tmp
+    }
+    if ("$documents\PowerShell" -ne (Split-Path $PROFILE.CurrentUserCurrentHost)) { Fail "the profile goes to $documents, but PowerShell reads $($PROFILE.CurrentUserCurrentHost)" }
+  }
+
   $r = Invoke-Installer bogus
   if ($r.Code -eq 0) { Fail "an unknown adapter should fail" }
   if ($r.Out -notmatch "Unknown adapter: bogus") { Fail "an unknown adapter should be named: $($r.Out)" }
 
+  $adapters.WaitForExit()
+  Get-Content -LiteralPath $adapterLog | Write-Host
+  if ($adapters.ExitCode -ne 0) { Fail "test_adapters.ps1 exited $($adapters.ExitCode)" }
   Write-Host "ok"
 } finally {
-  Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
+  if (-not $adapters.HasExited) { $adapters.WaitForExit() }
+  Remove-Item -LiteralPath $Tmp, $adapterLog -Recurse -Force -ErrorAction SilentlyContinue
 }
 exit 0
