@@ -24,6 +24,10 @@ source "$ROOT/install/lib.sh"
 # shellcheck source=install/picker.sh
 source "$ROOT/install/picker.sh"
 stillwater_init_paths
+# The adapters inherit it, so they do not each read palette.json again.
+STILLWATER_VERSION=""
+stillwater_version >/dev/null
+export STILLWATER_VERSION
 
 usage() {
   cat <<'EOF'
@@ -339,9 +343,8 @@ elif [[ ${#ONLY[@]} -gt 0 && "$INTERACTIVE" != 1 ]]; then
 else
   prompt_interactive
   FILTER=1
+  check_ids
 fi
-
-check_ids
 
 installed=0
 skipped=0

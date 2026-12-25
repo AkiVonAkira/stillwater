@@ -385,41 +385,29 @@ stillwater_version() {
   printf '%s' "$STILLWATER_VERSION"
 }
 
-stillwater_palette_hex() {
-  local key="$1"
-  local file="${STILLWATER_ROOT}/palette.json"
-  sed -n "s/^[[:space:]]*\"${key}\"[[:space:]]*:[[:space:]]*\"#\\([0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\)\".*/\\1/p" "$file" | head -n 1
-}
-
-stillwater_fg() {
-  local hex="${1#\#}"
-  if [[ ${#hex} -ne 6 ]]; then
+# Reads the palette in this shell: with a process per color this took 1 s in Git Bash.
+stillwater_load_theme_ansi() {
+  local line name hex ansi
+  SW_RESET="" SW_ACCENT="" SW_ACCENT_HOVER="" SW_ACCENT_DEEP="" SW_TEXT="" SW_MUTED="" SW_WARM="" SW_WARN="" SW_ERROR=""
+  if [[ -n "${NO_COLOR:-}" || "${TERM:-}" == dumb ]]; then
     return 0
   fi
-  printf '\033[38;2;%d;%d;%dm' "$((16#${hex:0:2}))" "$((16#${hex:2:2}))" "$((16#${hex:4:2}))"
-}
-
-stillwater_load_theme_ansi() {
   SW_RESET=$'\033[0m'
-  SW_ACCENT="$(stillwater_fg "$(stillwater_palette_hex accent)")"
-  SW_ACCENT_HOVER="$(stillwater_fg "$(stillwater_palette_hex accentHover)")"
-  SW_ACCENT_DEEP="$(stillwater_fg "$(stillwater_palette_hex accentDeep)")"
-  SW_TEXT="$(stillwater_fg "$(stillwater_palette_hex text)")"
-  SW_MUTED="$(stillwater_fg "$(stillwater_palette_hex textMuted)")"
-  SW_WARM="$(stillwater_fg "$(stillwater_palette_hex warm)")"
-  SW_WARN="$(stillwater_fg "$(stillwater_palette_hex warning)")"
-  SW_ERROR="$(stillwater_fg "$(stillwater_palette_hex error)")"
-  if [[ -n "${NO_COLOR:-}" || "${TERM:-}" == dumb ]]; then
-    SW_RESET=""
-    SW_ACCENT=""
-    SW_ACCENT_HOVER=""
-    SW_ACCENT_DEEP=""
-    SW_TEXT=""
-    SW_MUTED=""
-    SW_WARM=""
-    SW_WARN=""
-    SW_ERROR=""
-  fi
+  while IFS= read -r line; do
+    [[ "$line" =~ ^[[:space:]]*\"([A-Za-z]+)\"[[:space:]]*:[[:space:]]*\"#([0-9A-Fa-f]{6})\" ]] || continue
+    name="${BASH_REMATCH[1]}" hex="${BASH_REMATCH[2]}"
+    printf -v ansi '\033[38;2;%d;%d;%dm' "$((16#${hex:0:2}))" "$((16#${hex:2:2}))" "$((16#${hex:4:2}))"
+    case "$name" in
+      accent) : "${SW_ACCENT:=$ansi}" ;;
+      accentHover) : "${SW_ACCENT_HOVER:=$ansi}" ;;
+      accentDeep) : "${SW_ACCENT_DEEP:=$ansi}" ;;
+      text) : "${SW_TEXT:=$ansi}" ;;
+      textMuted) : "${SW_MUTED:=$ansi}" ;;
+      warm) : "${SW_WARM:=$ansi}" ;;
+      warning) : "${SW_WARN:=$ansi}" ;;
+      error) : "${SW_ERROR:=$ansi}" ;;
+    esac
+  done <"$STILLWATER_ROOT/palette.json"
 }
 
 stillwater_vscode_ext_id() {
@@ -601,7 +589,8 @@ stillwater_display_path() {
   path="${path%/}"
   home="${home//\\//}"
   home="${home%/}"
-  if stillwater_has_cmd cygpath; then
+  # A process per row, so only for a path Git Bash cannot compare as it is.
+  if [[ "$path$home" == *:* ]] && stillwater_has_cmd cygpath; then
     path="$(cygpath -u "$path" 2>/dev/null || printf '%s' "$path")"
     path="${path%/}"
     if [[ -n "$home" ]]; then
@@ -746,7 +735,7 @@ stillwater_next_step() {
 # Skips unquoted integers (T3 schema "version": 1) and schema_version.
 stillwater_peek_version() {
   local path="$1"
-  local file="" ver
+  local file="" cand
   if [[ -f "$path" ]]; then
     file="$path"
   elif [[ -d "$path" ]]; then
@@ -766,17 +755,14 @@ stillwater_peek_version() {
     done
   fi
   [[ -n "$file" && -f "$file" ]] || return 0
-  ver="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([0-9][0-9]*\.[0-9][0-9.]*\)".*/\1/p' "$file" | head -n 1)"
-  if [[ -z "$ver" ]]; then
-    ver="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([0-9][0-9]*\.[0-9][0-9.]*\)".*/\1/p' "$file" | head -n 1)"
-  fi
-  if [[ -z "$ver" ]]; then
-    ver="$(sed -n 's/.*@version[[:space:]]\{1,\}\([0-9][0-9]*\.[0-9][0-9.]*\).*/\1/p' "$file" | head -n 1)"
-  fi
-  if [[ -z "$ver" ]]; then
-    ver="$(sed -n 's/^[[:space:]]*[;#][[:space:]]*version[[:space:]]\{1,\}\([0-9][0-9]*\.[0-9][0-9.]*\).*/\1/p' "$file" | head -n 1)"
-  fi
-  printf '%s' "$ver"
+  awk '
+    function number(line) { return match(line, /[0-9]+[.][0-9][0-9.]*/) ? substr(line, RSTART, RLENGTH) : "" }
+    /^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"[0-9]+[.][0-9][0-9.]*"/ { json = number($0); exit }
+    toml == "" && /^[[:space:]]*version[[:space:]]*=[[:space:]]*"[0-9]+[.][0-9][0-9.]*"/ { toml = number($0) }
+    css == "" && match($0, /@version[[:space:]]+[0-9]+[.][0-9][0-9.]*/) { css = number(substr($0, RSTART)) }
+    ini == "" && /^[[:space:]]*[;#][[:space:]]*version[[:space:]]+[0-9]+[.][0-9][0-9.]*/ { ini = number($0) }
+    END { printf "%s", json != "" ? json : toml != "" ? toml : css != "" ? css : ini }
+  ' "$file"
 }
 
 stillwater_status_note() {

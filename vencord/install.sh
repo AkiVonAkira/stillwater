@@ -28,13 +28,11 @@ installed_base() {
   printf '%s\n' "$DEFAULT_BASE"
 }
 
-bases() {
-  case "$(stillwater_platform)" in
-    windows) printf '%s\n' "$APPDATA" ;;
-    darwin) printf '%s\n' "$STILLWATER_SUPPORT" "$XDG_CONFIG_HOME" ;;
-    *) printf '%s\n' "$XDG_CONFIG_HOME" ;;
-  esac
-}
+case "$(stillwater_platform)" in
+  windows) BASE_DIRS=("$APPDATA") ;;
+  darwin) BASE_DIRS=("$STILLWATER_SUPPORT" "$XDG_CONFIG_HOME") ;;
+  *) BASE_DIRS=("$XDG_CONFIG_HOME") ;;
+esac
 
 # Empty leftovers (often only themes/ from us) are not a client.
 client_live() {
@@ -47,32 +45,27 @@ product_ids() {
   printf '%s\n' vencord equicord
 }
 
-product_names() {
-  case "$1" in
-    vencord) printf '%s\n' Vencord vesktop Vesktop ;;
-    equicord) printf '%s\n' equicord Equicord equibop Equibop ;;
-  esac
-}
-
 target_roots() {
-  local base name
-  while IFS= read -r base; do
-    [[ -n "$base" ]] || continue
-    while IFS= read -r name; do
+  local base name names=()
+  case "$1" in
+    vencord) names=(Vencord vesktop Vesktop) ;;
+    equicord) names=(equicord Equicord equibop Equibop) ;;
+  esac
+  for base in "${BASE_DIRS[@]}"; do
+    for name in ${names[@]+"${names[@]}"}; do
       printf '%s\n' "$base/$name"
-    done < <(product_names "$1")
-  done < <(bases)
+    done
+  done
 }
 
 client_present() {
   local name base
   for name in "$@"; do
-    while IFS= read -r base; do
-      [[ -n "$base" ]] || continue
+    for base in "${BASE_DIRS[@]}"; do
       if client_live "$base/$name"; then
         return 0
       fi
-    done < <(bases)
+    done
   done
   return 1
 }
