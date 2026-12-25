@@ -12,10 +12,10 @@ trap 'kill ${pids[@]+"${pids[@]}"} 2>/dev/null || true; wait; rm -rf "$LOGS"' EX
 names=("$@")
 if [[ ${#names[@]} -eq 0 ]]; then
   # The longest parts start first.
-  names=(adapters-plain adapters-crlf adapters-tty adapters-refuse adapters-refuse-tty cursor adapters-files)
+  names=(adapters-plain vencord-bases adapters-refuse cursor vencord-update adapters-crlf adapters-tty adapters-refuse-tty adapters-files)
   for file in "$DIR"/install/*.sh; do
     name="$(basename "$file" .sh)"
-    if [[ "$name" != cursor ]]; then names+=("$name"); fi
+    if [[ " ${names[*]} " != *" $name "* ]]; then names+=("$name"); fi
   done
 fi
 

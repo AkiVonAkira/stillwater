@@ -18,7 +18,8 @@ put() {
 }
 
 has() {
-  grep -qF -- "$2" "$H/$1" || fail "$1 should contain: $2
+  # The x keeps the last line end, which $() drops.
+  [[ "$(cat "$H/$1" && echo x)" == *"$2"* ]] || fail "$1 should contain: $2
 $(cat "$H/$1")"
 }
 
@@ -104,8 +105,20 @@ line_ends() {
   done < <(cd "$H" && find . -type f)
 }
 
-check_line_ends() {
-  local was="$1" file text
+# The adapters that write lines of their own into a config with Windows line ends.
+windows_ends() {
+  local was="$TMP/crlf/was" file text out before apps=(cursor kitty btop ghostty helix rex)
+  if [[ "$OS" == linux ]]; then apps+=(ryoku); fi
+  H="$TMP/crlf/my home"
+  export STILLWATER_HOME="$H"
+  seed
+  line_ends $'\n' $'\r\n'
+  cp -Rp "$H" "$was"
+  out="$(run plain "${apps[@]}" 2>&1)" || fail "crlf: installing exited non-zero: $out"
+  check_copies crlf "$was" "$out"
+  before="$(snapshot)"
+  run plain "${apps[@]}" >/dev/null 2>&1 || fail "crlf: a second install exited non-zero"
+  [[ "$(snapshot)" == "$before" ]] || fail "crlf: a second install changed files"
   while IFS= read -r file; do
     case "$file" in
       # Replaced whole, so they are our files now.
@@ -115,6 +128,14 @@ check_line_ends() {
     text="$(cat "$H/$file" && echo x)"
     [[ "${text//$'\r\n'/}" != *$'\n'* ]] || fail "$file had Windows line ends, and now mixes them: $(printf '%q' "$text")"
   done < <(cd "$was" && find . -type f)
+
+  has "$support/Cursor/User/settings.json" $'\r\n  "workbench.colorTheme": "Stillwater",\r\n'
+  has .cursor/extensions/.obsolete $'"a.old-1.0.0": true\r\n'
+  has "$kitty/kitty.conf" $'font_size 11\r\ninclude themes/Stillwater.conf\r\n'
+  has "$btop/btop.conf" $'color_theme = "stillwater"\r\nvim_keys = true\r\n'
+  has "$ghostty/config" $'theme = Stillwater\r\n'
+  has "$helix/config.toml" $'theme = "stillwater"\r\n[editor]\r\n'
+  has "$rex/config.ini" $'use_system_accent_color = false\r\n[server]\r\n'
 }
 
 run() {
@@ -142,7 +163,6 @@ check() {
   [[ -z "$(find "$H" -type f)" ]] || fail "$mode: an install with no apps wrote $(find "$H" -type f)"
 
   seed
-  if [[ "$mode" == crlf ]]; then line_ends $'\n' $'\r\n'; fi
   cp -Rp "$H" "$TMP/$mode/was"
   out="$(run "$mode" --all 2>&1)" || fail "$mode: --all exited non-zero: $out"
   check_copies "$mode" "$TMP/$mode/was" "$out"
@@ -162,11 +182,6 @@ check() {
 $(printf '%s\n' "$before" >"$TMP/a"; snapshot | grep -vxFf "$TMP/a")"
   [[ ! -e "$T3CODE_HOME" ]] || fail "$mode: an install into STILLWATER_HOME wrote to T3CODE_HOME"
   [[ ! -e "$H/gone" ]] || fail "$mode: Obsidian install created a vault that no longer exists"
-
-  if [[ "$mode" == crlf ]]; then
-    check_line_ends "$TMP/$mode/was"
-    line_ends $'\r\n' $'\n'
-  fi
 
   has .cursor/extensions/extensions.json '{"identifier":{"id":"a.first"},"note":"[,]\""},{"identifier":{"id":"b.last"}},{'
   has .cursor/extensions/extensions.json "\"version\":\"$version\""
@@ -274,7 +289,8 @@ raw="$(grep -nE '(^|[^-])>>? ?"\$|(^|[ ;])(mv|tee) |sed -i|(Write|Append)All|(Se
 if [[ $# -eq 0 ]]; then set -- plain crlf tty refuse refuse-tty files; fi
 for mode in "$@"; do
   case "$mode" in
-    plain | crlf) check "$mode" ;;
+    plain) check plain ;;
+    crlf) windows_ends ;;
     refuse) refuse plain ;;
     tty | refuse-tty)
       if ! type -P script >/dev/null; then
