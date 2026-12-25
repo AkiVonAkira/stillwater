@@ -87,6 +87,20 @@ stillwater_write_back() {
   rm -f "$tmp"
 }
 
+# Adds a line to a config that does not mention NEEDLE yet. A last line without a newline would swallow it.
+stillwater_append_line() {
+  local file="$1"
+  local line="$2"
+  local needle="$3"
+  if [[ -f "$file" ]] && grep -qF -- "$needle" "$file"; then
+    return 0
+  fi
+  if [[ -s "$file" && -n "$(tail -c 1 "$file")" ]]; then
+    printf '\n' >>"$file"
+  fi
+  printf '%s\n' "$line" >>"$file"
+}
+
 stillwater_copy_tree() {
   local src="$1"
   local dest="$2"

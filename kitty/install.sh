@@ -58,18 +58,15 @@ apply_kitty() {
   fi
   # Ryoku re-renders current-theme.conf on every theme change, but never ships user.conf.
   if [[ -f "$conf" ]] && grep -q 'include user.conf' "$conf"; then
-    if [[ ! -f "$dir/user.conf" ]] || ! grep -q 'themes/Stillwater.conf' "$dir/user.conf"; then
-      printf '%s
-' 'include themes/Stillwater.conf' >>"$dir/user.conf"
-    fi
+    stillwater_append_line "$dir/user.conf" 'include themes/Stillwater.conf' themes/Stillwater.conf
     return 0
   fi
   if [[ -f "$dir/current-theme.conf" ]] || { [[ -f "$conf" ]] && grep -q 'current-theme.conf' "$conf"; }; then
     stillwater_copy_file "$SRC" "$dir/current-theme.conf"
     return 0
   fi
-  if [[ -f "$conf" ]] && ! grep -q 'themes/Stillwater.conf' "$conf"; then
-    printf '\ninclude themes/Stillwater.conf\n' >>"$conf"
+  if [[ -f "$conf" ]]; then
+    stillwater_append_line "$conf" 'include themes/Stillwater.conf' themes/Stillwater.conf
   fi
 }
 

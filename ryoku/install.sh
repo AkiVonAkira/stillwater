@@ -22,10 +22,7 @@ apply_fish() {
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
     return 0
   fi
-  if [[ ! -f "$user" ]] || ! grep -q 'stillwater.fish' "$user"; then
-    printf '%s
-' 'source $__fish_config_dir/stillwater.fish' >>"$user"
-  fi
+  stillwater_append_line "$user" 'source $__fish_config_dir/stillwater.fish' stillwater.fish
 }
 
 found() {
