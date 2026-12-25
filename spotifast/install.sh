@@ -41,7 +41,8 @@ config_dir() {
       return 0
     fi
   done < <(config_candidates)
-  config_candidates | head -n 1
+  IFS= read -r dir < <(config_candidates)
+  printf '%s\n' "$dir"
 }
 
 app_installed() {

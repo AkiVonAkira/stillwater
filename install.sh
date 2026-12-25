@@ -227,14 +227,15 @@ unknown_ids() {
   known="$(printf '%s\n' "$status" | cut -d'|' -f1)"
   for item in "${ONLY[@]}"; do
     id="${item%%:*}"
-    if ! printf '%s\n' "$known" | grep -qx "$id"; then
+    # Not a pipe into grep -q: it can quit first, and pipefail then reports a known id as unknown.
+    if [[ $'\n'"$known"$'\n' != *$'\n'"$id"$'\n'* ]]; then
       echo "Unknown adapter: $id" >&2
       echo "Known: $(printf '%s' "$known" | tr '\n' ' ')" >&2
       return 1
     fi
     if [[ "$item" == *:* ]]; then
       base="${item#*:}"
-      row="$(printf '%s\n' "$status" | grep "^$id|" | head -n 1)"
+      row="$(grep "^$id|" <<<"$status")"
       bases="$(printf '%s' "$row" | cut -d'|' -f7)"
       if ! stillwater_base_valid "$bases" "$base"; then
         echo "Unknown base for $id: $base" >&2

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+# No pipefail: grep -q quits at the first match, and the printf feeding it would count as a failure.
+set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
