@@ -108,7 +108,8 @@ stillwater_backup() {
     return 0
   fi
   if ! head -n 1 "$file" | grep -q 'Stillwater'; then
-    cp -a "$file" "$file.bak"
+    # Copies what a link points to, not the link.
+    cp -p "$file" "$file.bak"
   fi
 }
 

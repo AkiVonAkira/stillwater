@@ -75,7 +75,8 @@ seed() {
   put .config/ghostty/config 'font-size = 11\ntheme = Old\n'
   put .config/helix/config.toml '[editor]\nmouse = false\n'
   put .config/fastfetch/config.jsonc '{ "mine": 1 }\n'
-  put .config/starship.toml 'add_newline = true\n'
+  put dotfiles/starship.toml 'add_newline = true\n'
+  ln -s "$H/dotfiles/starship.toml" "$H/.config/starship.toml"
   put Documents/PowerShell/Microsoft.PowerShell_profile.ps1 'Set-Alias ll ls\n'
   put AppData/Local/Superlogical/Rex/config.ini '[server]\ntailscale_enabled = true\n'
   put .config/Vencord/settings.json '{}'
