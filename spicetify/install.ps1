@@ -83,9 +83,19 @@ switch ($Action) {
     if (-not (Test-StillwaterBaseValid $Bases $Base)) { throw "Unknown base: $Base" }
     $js = if ($Base -eq "dribbblish") { "1" } else { "0" }
     $dest = Get-SpicetifyDest
+    $configure = $true
     if ($env:STILLWATER_DRY_RUN -ne "1") {
       $config = Join-Path (Split-Path (Split-Path $dest -Parent) -Parent) "config-xpui.ini"
-      if ((Test-StillwaterCommand "spicetify") -and (Test-Path -LiteralPath $config)) { Backup-StillwaterFile $config }
+      if ((Test-StillwaterCommand "spicetify") -and (Test-Path -LiteralPath $config)) {
+        $values = @{}
+        foreach ($line in [IO.File]::ReadAllLines($config)) {
+          if ($line -match '^\s*(\w+)\s*=\s*(.*?)\s*$') { $values[$Matches[1]] = $Matches[2] }
+        }
+        $configure = $values.current_theme -cne "stillwater" -or $values.color_scheme -cne "stillwater" -or
+          $values.inject_css -ne "1" -or $values.replace_colors -ne "1" -or $values.overwrite_assets -ne "1" -or
+          $values.inject_theme_js -ne $js
+        if ($configure) { Backup-StillwaterFile $config }
+      }
       New-Item -ItemType Directory -Force -Path $dest | Out-Null
       Copy-Item -Force (Join-Path $Root "spicetify\color.ini") $dest
       Copy-Item -Force (Join-Path $Root "spicetify\$Base\user.css") $dest
@@ -97,8 +107,10 @@ switch ($Action) {
       }
     }
     if (Test-StillwaterCommand "spicetify") {
-      Invoke-StillwaterCmd @("spicetify", "config", "current_theme", "stillwater", "color_scheme", "stillwater") | Out-Null
-      Invoke-StillwaterCmd @("spicetify", "config", "inject_css", "1", "replace_colors", "1", "overwrite_assets", "1", "inject_theme_js", $js) | Out-Null
+      if ($configure) {
+        Invoke-StillwaterCmd @("spicetify", "config", "current_theme", "stillwater", "color_scheme", "stillwater") | Out-Null
+        Invoke-StillwaterCmd @("spicetify", "config", "inject_css", "1", "replace_colors", "1", "overwrite_assets", "1", "inject_theme_js", $js) | Out-Null
+      }
       Invoke-StillwaterCmd @("spicetify", "apply") | Out-Null
     }
     Write-Output $dest

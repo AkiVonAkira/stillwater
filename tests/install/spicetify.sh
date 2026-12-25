@@ -37,10 +37,12 @@ printf 'current_theme = stillwater\ninject_css = 0\n' >"$spicetify/config-xpui.i
 cat >"$TMP/bin/spicetify" <<'STUB'
 #!/usr/bin/env bash
 if [[ "$1" == -c ]]; then echo "$STILLWATER_CONFIG"; fi
-if [[ "$2" == inject_css ]]; then printf 'inject_css = 1\n' >"$STILLWATER_CONFIG"; fi
+if [[ "$2" == inject_css ]]; then printf 'current_theme = stillwater\ncolor_scheme = stillwater\ninject_css = 1\nreplace_colors = 1\noverwrite_assets = 1\ninject_theme_js = 1\n' >"$STILLWATER_CONFIG"; fi
 STUB
 chmod +x "$TMP/bin/spicetify"
 export STILLWATER_CONFIG="$spicetify/config-xpui.ini"
 "$BASH_EXE" "$ROOT/install.sh" spicetify >/dev/null
 grep -qx 'inject_css = 0' "$STILLWATER_CONFIG.bak" || fail "Spicetify lost the previous CSS setting"
 grep -qx 'inject_css = 1' "$STILLWATER_CONFIG" || fail "Spicetify did not apply the CSS setting"
+"$BASH_EXE" "$ROOT/install.sh" spicetify >/dev/null
+[[ ! -e "$STILLWATER_CONFIG.bak.1" ]] || fail "unchanged Spicetify install made another backup"

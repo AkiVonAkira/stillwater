@@ -1,8 +1,10 @@
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "../install/lib.ps1")
+if ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "../install/lib.ps1")) -match "ResolveLinkTarget|Text\.Json\.JsonDocument|\[IO.File\]::Move\([^)]*,[^)]*,") { throw "Config writes must use .NET Framework 4.8 APIs" }
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $dir | Out-Null
 try {
+  if (Get-StillwaterJsonKind '{"a":tru/*comment*/e}') { throw "A comment cannot join parts of a JSON value" }
   $file = Join-Path $dir "config"
   $original = "# Stillwater`nmy setting"
   [IO.File]::WriteAllText($file, $original)
@@ -52,12 +54,14 @@ try {
   [IO.File]::WriteAllText($spice, "current_theme = stillwater`ninject_css = 0`n")
   function spicetify {
     if ($args[0] -eq "-c") { return $spice }
-    if ($args[0] -contains "inject_css") { [IO.File]::WriteAllText($spice, "inject_css = 1`n") }
+    if ($args[0] -contains "inject_css") { [IO.File]::WriteAllText($spice, "current_theme = stillwater`ncolor_scheme = stillwater`ninject_css = 1`nreplace_colors = 1`noverwrite_assets = 1`ninject_theme_js = 1`n") }
   }
   & (Join-Path $PSScriptRoot "../spicetify/install.ps1") -Action install -Only spicetify | Out-Null
   if ([IO.File]::ReadAllText("$spice.bak") -notmatch 'inject_css = 0' -or [IO.File]::ReadAllText($spice) -notmatch 'inject_css = 1') {
     throw "Spicetify should back up its config before changing the CSS setting"
   }
+  & (Join-Path $PSScriptRoot "../spicetify/install.ps1") -Action install -Only spicetify | Out-Null
+  if (Test-Path -LiteralPath "$spice.bak.1") { throw "unchanged Spicetify install made another backup" }
 } finally {
   Remove-Item -LiteralPath $dir -Recurse -Force
 }

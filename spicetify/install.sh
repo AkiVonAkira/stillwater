@@ -105,9 +105,22 @@ case "$ACTION" in
       js=1
     fi
     dest="$(dest_dir)"
+    configure=1
     if [[ "${STILLWATER_DRY_RUN:-0}" != 1 ]]; then
       config="${dest%/*/*}/config-xpui.ini"
-      if stillwater_has_cmd spicetify && [[ -f "$config" ]]; then stillwater_backup "$config"; fi
+      if stillwater_has_cmd spicetify && [[ -f "$config" ]]; then
+        stillwater_check_config "$config"
+        if awk -F '[[:space:]]*=[[:space:]]*' -v js="$js" '
+          { sub(/^[[:space:]]+/, "", $1); sub(/[[:space:]]+$/, "", $2); value[$1] = $2 }
+          END { exit !(value["current_theme"] == "stillwater" && value["color_scheme"] == "stillwater" &&
+            value["inject_css"] == 1 && value["replace_colors"] == 1 && value["overwrite_assets"] == 1 &&
+            "inject_theme_js" in value && value["inject_theme_js"] == js) }
+        ' "$config"; then
+          configure=0
+        else
+          stillwater_backup "$config"
+        fi
+      fi
       mkdir -p "$dest"
       cp -a "$ROOT/spicetify/color.ini" "$ROOT/spicetify/$base/user.css" "$dest/"
       if [[ "$js" == 1 ]]; then
@@ -117,8 +130,10 @@ case "$ACTION" in
       fi
     fi
     if stillwater_has_cmd spicetify; then
-      stillwater_run spicetify config current_theme stillwater color_scheme stillwater || true
-      stillwater_run spicetify config inject_css 1 replace_colors 1 overwrite_assets 1 inject_theme_js "$js" || true
+      if [[ "$configure" == 1 ]]; then
+        stillwater_run spicetify config current_theme stillwater color_scheme stillwater || true
+        stillwater_run spicetify config inject_css 1 replace_colors 1 overwrite_assets 1 inject_theme_js "$js" || true
+      fi
       stillwater_run spicetify apply || true
     fi
     printf '%s\n' "$dest"
