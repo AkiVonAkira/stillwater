@@ -42,7 +42,6 @@ In the picker, ← and → pick the base theme for apps that have more than one.
 - [Voltius](https://voltius.app)
 - [Starship](https://starship.rs) (Windows PowerShell)
 - [Windows Terminal](https://aka.ms/terminal)
-- [YASB](https://github.com/amnweb/yasb)
 - [Zed](https://zed.dev)
 
 ### Visual Studio Code

@@ -434,9 +434,6 @@ stillwater_next_step() {
     prism)
       printf 'Set the Widgets theme to Stillwater.'
       ;;
-    yasb)
-      printf 'Reload YASB to apply colors.'
-      ;;
     kitty)
       printf 'Reload Kitty to apply Stillwater.'
       ;;

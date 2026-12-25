@@ -332,7 +332,6 @@ function Get-StillwaterNextStep([string]$Id) {
     "ryoku" { return "Select Stillwater in Ryoku." }
     "obsidian" { return "Set the Appearance theme to Stillwater." }
     "prism" { return "Set the Widgets theme to Stillwater." }
-    "yasb" { return "Reload YASB to apply colors." }
     "kitty" { return "Reload Kitty to apply Stillwater." }
     "ghostty" { return "Set theme = Stillwater in Ghostty config." }
     "rex" { return "Restart Rex." }

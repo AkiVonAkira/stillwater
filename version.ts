@@ -26,7 +26,6 @@ const STAMPS: [string, RegExp][] = [
   ["vencord/oldcord/Stillwater.theme.css", AT_VERSION],
   ["vencord/surcord/Stillwater.theme.css", AT_VERSION],
   ["obsidian/theme.css", AT_VERSION],
-  ["yasb/root.css", AT_VERSION],
   ["fastfetch/config.jsonc", AT_VERSION],
   ["ryoku/stillwater.fish", AT_VERSION],
   ["prism/themeStyle.css", new RegExp(String.raw`^(\s*\*\s*version\s+)(${SEMVER})()`, "m")],

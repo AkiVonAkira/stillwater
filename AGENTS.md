@@ -27,7 +27,7 @@ A personal color theme. `palette.json` holds the colors, each app folder is an a
 
 ## Installer speed
 
-Adapter `status` runs every time the picker opens. Keep it to file checks: no fork per line in bash and no `Get-Command` in a loop in pwsh. YASB status once took 14 s on Git Bash from a `sed` per CSS line; it is one `awk` pass now.
+Adapter `status` runs every time the picker opens. Keep it to file checks: no fork per line in bash and no `Get-Command` in a loop in pwsh. A removed adapter's status once took 14 s on Git Bash from a `sed` per CSS line.
 
 ## Contrast
 

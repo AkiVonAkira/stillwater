@@ -23,27 +23,23 @@ try {
   $version = (Get-Content -Raw (Join-Path $Root "palette.json") | ConvertFrom-Json).version
 
   # An adapter run on its own, without install.ps1 setting STILLWATER_ROOT, finds the repo itself.
-  # YASB's status reads the palette version, and fails without exiting non-zero when it cannot.
+  # The Cursor adapter reads the palette version as it loads, and fails without exiting non-zero when it cannot.
   $adapterHome = Join-Path $Tmp "adapter-home"
-  New-Item -ItemType Directory -Force -Path (Join-Path $adapterHome ".config\yasb") | Out-Null
-  Set-Content -LiteralPath (Join-Path $adapterHome ".config\yasb\styles.css") -Value @(":root {", "  --background: #ff00ff;", "}")
+  New-Item -ItemType Directory -Force -Path (Join-Path $adapterHome ".cursor") | Out-Null
   $saved = @{ Root = $env:STILLWATER_ROOT; Home = $env:STILLWATER_HOME }
   Remove-Item Env:STILLWATER_ROOT -ErrorAction SilentlyContinue
   $env:STILLWATER_HOME = $adapterHome
-  $out = & pwsh -NoProfile -File (Join-Path $Root "yasb\install.ps1") -Action status 2>&1 | Out-String
+  $out = & pwsh -NoProfile -File (Join-Path $Root "vscode\install.ps1") -Action status 2>&1 | Out-String
   $env:STILLWATER_ROOT = $saved.Root
   $env:STILLWATER_HOME = $saved.Home
-  if ($out -notmatch "yasb\|YASB\|found" -or $out -match "Cannot bind") { Fail "yasb\install.ps1 status run on its own: $out" }
+  if ($out -notmatch "cursor\|Cursor\|found" -or $out -match "Cannot bind") { Fail "vscode\install.ps1 status run on its own: $out" }
 
   $r = Invoke-Installer -List
   if ($r.Code -ne 0) { Fail "-List exited $($r.Code): $($r.Out)" }
   if ($r.Out -notmatch "Stillwater\s+windows\s+$([regex]::Escape($version))") { Fail "-List should show the OS and version" }
   if ($r.Out -notmatch "T3 Code\s+skip") { Fail "an empty home should skip T3 Code" }
 
-  New-Item -ItemType Directory -Force -Path (Join-Path $Tmp ".t3"), (Join-Path $Tmp ".cursor"), (Join-Path $Tmp ".config\yasb") | Out-Null
-  Set-Content -LiteralPath (Join-Path $Tmp ".config\yasb\styles.css") -Value @(
-    ":root {", "  --background: #ff00ff;", "}", ".bar { color: #cdd6f4; padding: 7px; }"
-  )
+  New-Item -ItemType Directory -Force -Path (Join-Path $Tmp ".t3"), (Join-Path $Tmp ".cursor") | Out-Null
 
   $r = Invoke-Installer -DryRun t3
   if ($r.Out -notmatch "Would install T3 Code") { Fail "-DryRun should name the install: $($r.Out)" }
@@ -52,9 +48,9 @@ try {
   $rollback = Join-Path $Tmp ".t3\userdata\themes\stillwater-observatory.json"
   New-Item -ItemType Directory -Force -Path (Split-Path $rollback) | Out-Null
   Set-Content -NoNewline -Path $rollback -Value "rollback"
-  $r = Invoke-Installer t3 cursor yasb
+  $r = Invoke-Installer t3 cursor
   if ($r.Code -ne 0) { Fail "named install exited $($r.Code): $($r.Out)" }
-  foreach ($label in "T3 Code", "Cursor", "YASB") {
+  foreach ($label in "T3 Code", "Cursor") {
     if ($r.Out -notmatch "Installed $label\.") { Fail "should install ${label}: $($r.Out)" }
   }
   $theme = Join-Path $Tmp ".t3\userdata\themes\stillwater.json"
@@ -62,28 +58,20 @@ try {
   if ((Get-Content -Raw $theme) -notmatch "--stillwater-canvas") { Fail "T3 theme should carry the palette CSS" }
   if ((Get-Content -Raw $rollback) -ne "rollback") { Fail "T3 install should leave the rollback theme alone" }
   if (-not (Test-Path (Join-Path $Tmp ".cursor\extensions\kayzel.stillwater-theme-$version\package.json"))) { Fail "Cursor extension missing" }
-  $css = Get-Content -Raw (Join-Path $Tmp ".config\yasb\styles.css")
-  if ($css -notmatch "--background: #1d2021;") { Fail "YASB should map --background by name" }
-  if ($css -notmatch "color: #ebdbb2;") { Fail "YASB should map a known hex literal" }
-  if ($css -notmatch "padding: 7px;") { Fail "YASB should keep layout CSS" }
 
   $r = Invoke-Installer -List
-  foreach ($label in "T3 Code", "Cursor", "YASB") {
+  foreach ($label in "T3 Code", "Cursor") {
     if ($r.Out -notmatch "$label\s+found\s+current") { Fail "$label should be current after install" }
   }
 
   # A release that only bumps the version stamp leaves installed copies current.
-  $yasbCss = Join-Path $Tmp ".config\yasb\styles.css"
-  [IO.File]::WriteAllText($yasbCss, ([IO.File]::ReadAllText($yasbCss) -replace "@version $([regex]::Escape($version))", "@version 0.9.0"))
   $cursorExt = Join-Path $Tmp ".cursor\extensions\kayzel.stillwater-theme-$version"
   $oldExt = Join-Path $Tmp ".cursor\extensions\kayzel.stillwater-theme-0.9.0"
   Move-Item -LiteralPath $cursorExt -Destination $oldExt
   $pkg = Join-Path $oldExt "package.json"
   [IO.File]::WriteAllText($pkg, ([IO.File]::ReadAllText($pkg) -replace """version"": ""$([regex]::Escape($version))""", '"version": "0.9.0"'))
   $r = Invoke-Installer -List
-  foreach ($label in "Cursor", "YASB") {
-    if ($r.Out -notmatch "$label\s+found\s+current") { Fail "$label should stay current when only its version stamp is older: $($r.Out)" }
-  }
+  if ($r.Out -notmatch "Cursor\s+found\s+current") { Fail "Cursor should stay current when only its version stamp is older: $($r.Out)" }
   Add-Content -LiteralPath $pkg -Value " "
   $r = Invoke-Installer -List
   if ($r.Out -notmatch "Cursor\s+found\s+update\s+0\.9\.0 to $([regex]::Escape($version))") { Fail "an older Cursor install with other changes should show the version update: $($r.Out)" }

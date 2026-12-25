@@ -404,54 +404,6 @@ printf '%s\n' "$out" | grep -q 'Installed Prism Launcher.' || fail "should insta
 grep -q '"widgets": "windows11"' "$TMP/.local/share/PrismLauncher/themes/Stillwater/theme.json" || fail "Prism should use the Windows 11 widget style"
 grep -q "#5aa8b4" "$TMP/.local/share/PrismLauncher/themes/Stillwater/theme.json" || fail "Prism theme should map Stillwater accent"
 
-mkdir -p "$TMP/.config/yasb"
-printf '%s\n' ':root {
-  --background: #ff00ff;
-  --text: #00ff00;
-  --accent: #0000ff;
-}
-.yasb-bar {
-  padding: 99px;
-  background-color: var(--background);
-}' >"$TMP/.config/yasb/styles.css"
-out="$("$BASH_EXE" "$ROOT/install.sh" yasb)"
-printf '%s\n' "$out" | grep -q 'Installed YASB.' || fail "should install YASB"
-grep -q 'padding: 99px' "$TMP/.config/yasb/styles.css" || fail "YASB should keep layout CSS"
-grep -q 'background-color: var(--background)' "$TMP/.config/yasb/styles.css" || fail "YASB should keep layout var() use"
-grep -q -- '--background: #1d2021' "$TMP/.config/yasb/styles.css" || fail "YASB should patch background regardless of the old hex"
-grep -q -- '--text: #ebdbb2' "$TMP/.config/yasb/styles.css" || fail "YASB should patch text regardless of the old hex"
-grep -q -- '--accent: #5aa8b4' "$TMP/.config/yasb/styles.css" || fail "YASB should patch accent regardless of the old hex"
-if grep -q '#ff00ff' "$TMP/.config/yasb/styles.css"; then fail "YASB should not leave the old background hex"; fi
-printf '%s\n' ':root {
-  --base: #11111b;
-  --blue: #89b4fa;
-}
-.widget { margin: 7px; }' >"$TMP/.config/yasb/styles.css"
-"$BASH_EXE" "$ROOT/install.sh" yasb >/dev/null
-grep -q 'margin: 7px' "$TMP/.config/yasb/styles.css" || fail "YASB should keep a different theme layout"
-grep -q -- '--base: #1d2021' "$TMP/.config/yasb/styles.css" || fail "YASB should map --base by name"
-grep -q -- '--blue: #5aa8b4' "$TMP/.config/yasb/styles.css" || fail "YASB should map --blue by name"
-printf '%s\n' ':root {
-  --base: #11111b;
-}
-.yasb-bar {
-  padding: 12px;
-  background-color: #1e1e2e;
-  color: #cdd6f4;
-}
-.media-menu .source.spotify {
-  background-color: #199143;
-}
-.icon { color: rgb(203, 166, 247); }' >"$TMP/.config/yasb/styles.css"
-"$BASH_EXE" "$ROOT/install.sh" yasb >/dev/null
-grep -q 'padding: 12px' "$TMP/.config/yasb/styles.css" || fail "YASB should keep hardcoded-theme layout"
-grep -q 'background-color: #1d2021' "$TMP/.config/yasb/styles.css" || fail "YASB should patch mocha bar fill"
-grep -q 'color: #ebdbb2' "$TMP/.config/yasb/styles.css" || fail "YASB should patch mocha bar text"
-grep -q 'background-color: #199143' "$TMP/.config/yasb/styles.css" || fail "YASB should keep Spotify brand color"
-grep -q 'color: rgb(174, 129, 255)' "$TMP/.config/yasb/styles.css" || fail "YASB should patch mocha rgb() literals"
-if grep -q '#1e1e2e' "$TMP/.config/yasb/styles.css"; then fail "YASB should not leave mocha base hex in widget CSS"; fi
-if grep -q '#cdd6f4' "$TMP/.config/yasb/styles.css"; then fail "YASB should not leave mocha text hex in widget CSS"; fi
-
 rm -rf "$TMP/.config/kitty"
 mkdir -p "$TMP/.config/kitty"
 printf '%s\n' 'background #000000' >"$TMP/.config/kitty/current-theme.conf"
