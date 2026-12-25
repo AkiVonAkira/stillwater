@@ -55,7 +55,6 @@ dest_file() {
 
 set_theme() {
   local conf="$1/config"
-  local tmp
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || ! -f "$conf" ]]; then
     return 0
   fi
@@ -64,11 +63,7 @@ set_theme() {
     stillwater_append_line "$1/user.conf" 'config-file = themes/Stillwater' themes/Stillwater
     return 0
   fi
-  if grep -q '^theme[[:space:]]*=' "$conf"; then
-    tmp="$(mktemp)"
-    sed 's/^theme[[:space:]]*=.*/theme = Stillwater/' "$conf" >"$tmp"
-    stillwater_write_back "$tmp" "$conf"
-  fi
+  stillwater_set_line "$conf" theme 'theme = Stillwater'
 }
 
 case "$ACTION" in

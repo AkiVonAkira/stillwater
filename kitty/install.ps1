@@ -48,8 +48,9 @@ function Set-KittyTheme {
   }
   if ((Test-Path -LiteralPath $conf -PathType Leaf) -and -not (Select-String -LiteralPath $conf -Pattern "themes/Stillwater.conf" -Quiet)) {
     $text = [System.IO.File]::ReadAllText($conf)
-    $lead = if ($text -and -not $text.EndsWith("`n")) { "`n" } else { "" }
-    Set-StillwaterConfig $conf "$text${lead}include themes/Stillwater.conf`n"
+    $eol = Get-StillwaterEol $text
+    $lead = if ($text -and -not $text.EndsWith("`n")) { $eol } else { "" }
+    Set-StillwaterConfig $conf "$text${lead}include themes/Stillwater.conf$eol"
   }
 }
 

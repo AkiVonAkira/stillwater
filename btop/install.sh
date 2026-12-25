@@ -50,15 +50,10 @@ dest_file() {
 
 set_theme() {
   local conf="$1/btop.conf"
-  local tmp
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || ! -f "$conf" ]]; then
     return 0
   fi
-  if grep -q '^color_theme[[:space:]]*=' "$conf"; then
-    tmp="$(mktemp)"
-    sed 's/^color_theme[[:space:]]*=.*/color_theme = "stillwater"/' "$conf" >"$tmp"
-    stillwater_write_back "$tmp" "$conf"
-  fi
+  stillwater_set_line "$conf" color_theme 'color_theme = "stillwater"'
 }
 
 case "$ACTION" in

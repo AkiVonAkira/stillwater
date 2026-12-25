@@ -28,7 +28,7 @@ function Set-RexPalette {
   if (-not (Test-Path -LiteralPath $conf -PathType Leaf)) { return }
   $want = [ordered]@{ "dark_theme_color_palette" = "stillwater"; "use_system_accent_color" = "false" }
   $raw = [System.IO.File]::ReadAllText($conf)
-  $eol = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
+  $eol = Get-StillwaterEol $raw
   $lines = [System.Collections.Generic.List[string]]::new([string[]]($raw -split "\r?\n"))
   $section = $lines.Count
   for ($i = 0; $i -lt $lines.Count; $i++) {

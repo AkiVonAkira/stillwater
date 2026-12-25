@@ -45,8 +45,9 @@ function Set-GhosttyTheme {
     $text = if (Test-Path -LiteralPath $user -PathType Leaf) { [System.IO.File]::ReadAllText($user) } else { "" }
     if ($text -notmatch '(?m)^config-file\s*=\s*themes/Stillwater[ \t]*\r?$') {
       # A last line without a newline would swallow the include.
-      $lead = if ($text -and -not $text.EndsWith("`n")) { "`n" } else { "" }
-      Set-StillwaterConfig $user "$text${lead}config-file = themes/Stillwater`n"
+      $eol = Get-StillwaterEol $text
+      $lead = if ($text -and -not $text.EndsWith("`n")) { $eol } else { "" }
+      Set-StillwaterConfig $user "$text${lead}config-file = themes/Stillwater$eol"
     }
     return
   }

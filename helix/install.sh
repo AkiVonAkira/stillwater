@@ -62,14 +62,7 @@ case "$ACTION" in
     stillwater_copy_file "$SRC" "$dest"
     config="$(dirname "$(dirname "$dest")")/config.toml"
     if [[ -f "$config" && "${STILLWATER_DRY_RUN:-0}" != 1 ]]; then
-      tmp="$(mktemp)"
-      if grep -q '^theme[[:space:]]*=' "$config"; then
-        sed 's/^theme[[:space:]]*=.*/theme = "stillwater"/' "$config" >"$tmp"
-      else
-        printf '%s\n' 'theme = "stillwater"' >"$tmp"
-        cat "$config" >>"$tmp"
-      fi
-      stillwater_write_back "$tmp" "$config"
+      stillwater_set_line "$config" theme 'theme = "stillwater"' add
     fi
     printf '%s\n' "$dest"
     ;;

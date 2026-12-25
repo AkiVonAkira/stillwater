@@ -28,8 +28,8 @@ set_palette() {
     return 0
   fi
   tmp="$(mktemp)"
-  awk '
-    function put(i) { print key[i] " = " val[i]; done[i] = 1 }
+  awk -v BINMODE=3 -v cr="$(stillwater_cr "$conf")" '
+    function put(i) { print key[i] " = " val[i] cr; done[i] = 1 }
     function rest(i) { for (i = 1; i <= 2; i++) if (!done[i]) put(i) }
     BEGIN {
       key[1] = "dark_theme_color_palette"; val[1] = "stillwater"

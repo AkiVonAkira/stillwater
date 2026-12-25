@@ -51,7 +51,7 @@ switch ($Action) {
         if ($raw -match '(?m)^theme\s*=') {
           $raw = [regex]::Replace($raw, '(?m)^theme\s*=[^\r\n]*', 'theme = "stillwater"')
         } else {
-          $raw = "theme = `"stillwater`"`n" + $raw
+          $raw = "theme = `"stillwater`"$(Get-StillwaterEol $raw)" + $raw
         }
         Set-StillwaterConfig $config $raw
       }

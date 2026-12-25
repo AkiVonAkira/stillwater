@@ -4,10 +4,9 @@
 export STILLWATER_ROOT
 
 stillwater_platform() {
-  case "$(uname -s 2>/dev/null)" in
-    Darwin) echo darwin ;;
-    Linux) echo linux ;;
-    MINGW* | MSYS* | CYGWIN*) echo windows ;;
+  case "${OSTYPE:-}" in
+    darwin*) echo darwin ;;
+    msys* | cygwin* | mingw*) echo windows ;;
     *) echo linux ;;
   esac
 }
@@ -50,6 +49,16 @@ stillwater_init_paths() {
   : "${LOCALAPPDATA:=$HOME/AppData/Local}"
   export XDG_CONFIG_HOME XDG_DATA_HOME APPDATA LOCALAPPDATA
   STILLWATER_SUPPORT="$HOME/Library/Application Support"
+}
+
+# The Documents folder PowerShell loads its profile from. OneDrive and the folder's own settings can
+# move it away from the home, and Windows knows where it is.
+stillwater_documents() {
+  local dir=""
+  if [[ -z "${STILLWATER_HOME:-}" && "$(stillwater_platform)" == windows ]] && stillwater_has_cmd cygpath; then
+    dir="$(cygpath -u --folder 5 2>/dev/null || true)"
+  fi
+  printf '%s\n' "${dir:-$HOME/Documents}"
 }
 
 stillwater_has_cmd() {
@@ -205,6 +214,32 @@ stillwater_write_json() {
   rm -f "$was"
 }
 
+# Prints a carriage return when FILE has Windows line ends, for the lines we add to it.
+stillwater_cr() {
+  local line=""
+  IFS= read -r line <"$1" || true
+  if [[ "$line" == *$'\r' ]]; then printf '\r'; fi
+}
+
+# Puts LINE in place of every "KEY = value" line that starts a line of FILE. With `add`, a file
+# without the key gets LINE at the top. BINMODE keeps Git Bash from dropping Windows line ends.
+stillwater_set_line() {
+  local file="$1" key="$2" line="$3" mode="${4:-replace}"
+  local tmp
+  if ! grep -q "^$key[[:space:]]*=" "$file"; then
+    [[ "$mode" == add ]] || return 0
+    tmp="$(mktemp)"
+    printf '%s%s\n' "$line" "$(stillwater_cr "$file")" >"$tmp"
+    cat "$file" >>"$tmp"
+  else
+    tmp="$(mktemp)"
+    awk -v BINMODE=3 -v key="$key" -v line="$line" '
+      $0 ~ ("^" key "[[:space:]]*=") { print line (/\r$/ ? "\r" : ""); next }
+      { print }' "$file" >"$tmp"
+  fi
+  stillwater_write_back "$tmp" "$file"
+}
+
 # Replaces a whole config with ours.
 stillwater_replace_config() {
   local src="$1"
@@ -227,7 +262,7 @@ stillwater_append_line() {
   local file="$1"
   local line="$2"
   local needle="$3"
-  local tmp
+  local tmp cr
   if [[ ! -f "$file" ]]; then
     printf '%s\n' "$line" >"$file"
     return
@@ -237,10 +272,11 @@ stillwater_append_line() {
   fi
   tmp="$(mktemp)"
   cat "$file" >"$tmp"
+  cr="$(stillwater_cr "$file")"
   if [[ -s "$tmp" && -n "$(tail -c 1 "$tmp")" ]]; then
-    printf '\n' >>"$tmp"
+    printf '%s\n' "$cr" >>"$tmp"
   fi
-  printf '%s\n' "$line" >>"$tmp"
+  printf '%s%s\n' "$line" "$cr" >>"$tmp"
   stillwater_write_back "$tmp" "$file"
 }
 
@@ -261,7 +297,7 @@ stillwater_json_set() {
   tmp="$(mktemp)"
   newline=1
   if [[ -n "$(tail -c 1 "$file")" ]]; then newline=0; fi
-  if ! LC_ALL=C awk -v key="$key" -v value="$value" -v mode="$mode" -v newline="$newline" '
+  if ! LC_ALL=C awk -v BINMODE=3 -v key="$key" -v value="$value" -v mode="$mode" -v newline="$newline" -v cr="$(stillwater_cr "$file")" '
     { text = text $0 "\n" }
     END {
       # A byte order mark stays where it is.
@@ -302,9 +338,9 @@ stillwater_json_set() {
       if (from) out = substr(text, 1, from - 1) value substr(text, to + 1)
       else if (!open || depth != 0) exit 1
       else if (mode == "add" && !seen) {
-        out = substr(text, 1, open) "\n  \"" key "\": " value (first == "}" ? "" : ",")
+        out = substr(text, 1, open) cr "\n  \"" key "\": " value (first == "}" ? "" : ",")
         rest = substr(text, open + 1)
-        out = out (first == "}" && rest ~ /^[ \t]*}/ ? "\n" : "") rest
+        out = out (first == "}" && rest ~ /^[ \t]*}/ ? cr "\n" : "") rest
       } else out = text
       if (!newline) out = substr(out, 1, length(out) - 1)
       printf "%s", out
@@ -422,7 +458,7 @@ stillwater_register_vscode_extension() {
   if [[ -f "$obsolete" ]] && grep -q 'kayzel.stillwater-theme-' "$obsolete"; then
     tmp="$(mktemp)"
     # The whole file at once, because the comma before our entry can sit on the line above.
-    awk '{ text = text $0 "\n" }
+    awk -v BINMODE=3 '{ text = text $0 "\n" }
       END {
         ws = "[ \t\r\n]*"; ours = "\"kayzel[.]stillwater-theme-[^\"]+\"" ws ":" ws "true"
         gsub("," ws ours, "", text); gsub(ours ws ",?" ws, "", text)
@@ -446,7 +482,7 @@ stillwater_register_vscode_extension() {
   fi
   tmp="$(mktemp)"
   # Splits the array at its top-level commas and drops the entry that carries our id.
-  if ! LC_ALL=C ENTRY="$entry" ID="$id" awk '
+  if ! LC_ALL=C ENTRY="$entry" ID="$id" awk -v BINMODE=3 -v cr="$(stillwater_cr "$json")" '
     function keep() {
       gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", item)
       if (item != "" && item !~ ("\"id\"[ \t\r\n]*:[ \t\r\n]*\"" ENVIRON["ID"] "\"")) out = out item ","
@@ -477,7 +513,7 @@ stillwater_register_vscode_extension() {
       }
       if (!array || depth != 0) exit 1
       keep()
-      print "[" out ENVIRON["ENTRY"] "]"
+      print "[" out ENVIRON["ENTRY"] "]" cr
     }' "$json" >"$tmp"; then
     rm -f "$tmp"
     stillwater_note "$json is not a JSON list, so Stillwater left it alone."

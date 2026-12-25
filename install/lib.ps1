@@ -52,6 +52,20 @@ function Initialize-StillwaterPaths {
   if (-not $env:LOCALAPPDATA) { $env:LOCALAPPDATA = Join-Path $env:HOME "AppData/Local" }
 }
 
+# The Documents folder PowerShell loads its profile from. OneDrive and the folder's own settings can
+# move it away from the home, and Windows knows where it is.
+function Get-StillwaterDocuments {
+  $dir = if (-not $env:STILLWATER_HOME) { [Environment]::GetFolderPath("MyDocuments", "DoNotVerify") }
+  if ($dir) { return $dir }
+  return (Join-Path $env:HOME "Documents")
+}
+
+# The line end a config uses, for the lines we add to it.
+function Get-StillwaterEol([string]$Text) {
+  if ($Text.Contains("`r`n")) { return "`r`n" }
+  return "`n"
+}
+
 function Test-StillwaterCommand([string]$Name) {
   return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
@@ -204,9 +218,10 @@ function Set-StillwaterJson([string]$File, [string]$Key, [string]$Value, [switch
     if ($depth -ne 0) { throw "$File is cut short, so Stillwater left it alone." }
     if ($Replace) { return }
     $at = $tokens[0].Index + 1
+    $eol = Get-StillwaterEol $raw
     $rest = $raw.Substring($at)
-    $tail = if ($tokens[1].Value -ne "}") { "," } elseif ($rest -match '^[ \t]*\}') { "`n" } else { "" }
-    $new = $raw.Substring(0, $at) + "`n  `"$Key`": $Value$tail" + $rest
+    $tail = if ($tokens[1].Value -ne "}") { "," } elseif ($rest -match '^[ \t]*\}') { $eol } else { "" }
+    $new = $raw.Substring(0, $at) + "$eol  `"$Key`": $Value$tail" + $rest
   }
   Set-StillwaterConfig $File $new -Json
 }
@@ -290,15 +305,17 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
   if ($env:STILLWATER_DRY_RUN -eq "1") { return }
   New-Item -ItemType Directory -Force -Path $root | Out-Null
   if (Test-Path -LiteralPath $obsoletePath) {
-    $obsolete = Get-Content -Raw -LiteralPath $obsoletePath | ConvertFrom-Json
+    $obsoleteRaw = [string](Get-Content -Raw -LiteralPath $obsoletePath)
+    $obsolete = $obsoleteRaw | ConvertFrom-Json
     $map = @{}
     $obsolete.PSObject.Properties | ForEach-Object {
       if ($_.Name -notlike "kayzel.stillwater-theme*") { $map[$_.Name] = $_.Value }
     }
     $obsoleteJson = if ($map.Count -eq 0) { "{}" } else { $map | ConvertTo-Json -Compress }
-    if ($map.Count -lt @($obsolete.PSObject.Properties).Count) { Set-StillwaterConfig $obsoletePath ($obsoleteJson + "`n") -Json }
+    if ($map.Count -lt @($obsolete.PSObject.Properties).Count) { Set-StillwaterConfig $obsoletePath ($obsoleteJson + (Get-StillwaterEol $obsoleteRaw)) -Json }
   }
   $list = @()
+  $raw = ""
   if (Test-Path -LiteralPath $jsonPath) {
     $raw = [string](Get-Content -Raw -LiteralPath $jsonPath)
     if ($raw.Trim() -and -not $raw.TrimStart().StartsWith("[")) { throw "$jsonPath is not a JSON list, so Stillwater left it alone." }
@@ -333,7 +350,7 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
   if ($payload.Count -eq 1 -and $text -notmatch '^\s*\[') {
     $text = "[$text]"
   }
-  Set-StillwaterConfig $jsonPath ($text + "`n") -Json
+  Set-StillwaterConfig $jsonPath ($text + (Get-StillwaterEol $raw)) -Json
 }
 
 function Invoke-StillwaterCmd([string[]]$Cmd) {
