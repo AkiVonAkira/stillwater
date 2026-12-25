@@ -31,7 +31,7 @@ Install Stillwater into apps found on this OS. Missing apps are dimmed.
 
   bash install.sh                 interactive picker, default
   bash install.sh --all           every found adapter, for agents
-  bash install.sh --list
+  bash install.sh --list [app]
   bash install.sh --dry-run --all
   bash install.sh cursor t3
   bash install.sh vencord:comfy   pick a base theme
@@ -104,17 +104,32 @@ adapter_scripts() {
 # that printed each id, so nothing asks the adapters twice. Call these in the
 # main shell.
 STATUS_LOADED=0
+STATUS_ALL=0
 STATUS_ROWS=""
 STATUS_OWNERS=""
 STATUS_DIR=""
 STATUS_SCRIPTS=()
+
+# A named app asks only the adapters that mention it, because 21 of them take 5 s in Git Bash.
+status_scripts() {
+  local item args=()
+  if [[ "$STATUS_ALL" == 1 || "$INTERACTIVE" == 1 || ${#ONLY[@]} -eq 0 ]]; then
+    adapter_scripts
+    return
+  fi
+  for item in "${ONLY[@]}"; do
+    args+=(-e "${item%%:*}")
+  done
+  grep -lwF "${args[@]}" "$ROOT"/*/install.sh | sort || true
+}
+
 start_status() {
   local i line
   [[ "$STATUS_LOADED" == 1 || -n "$STATUS_DIR" ]] && return 0
   STATUS_DIR="$(mktemp -d)"
   while IFS= read -r line; do
     STATUS_SCRIPTS+=("$line")
-  done < <(adapter_scripts)
+  done < <(status_scripts)
   for i in "${!STATUS_SCRIPTS[@]}"; do
     {
       "$BASH_EXE" "${STATUS_SCRIPTS[$i]}" status >"$STATUS_DIR/$i.rows" 2>"$STATUS_DIR/$i.err" || true
@@ -191,6 +206,7 @@ print_list() {
   fi
   printf '%sStillwater%s  %s%s  %s%s\n' "$SW_ACCENT" "$SW_RESET" "$SW_WARM" "$(stillwater_os_label)" "$(stillwater_version)" "$SW_RESET"
   while IFS='|' read -r id label app theme note dest bases base; do
+    if [[ ${#ONLY[@]} -gt 0 ]] && ! wanted_base "$id" >/dev/null; then continue; fi
     paint="$SW_MUTED"
     if [[ "$app" == found ]]; then
       case "$theme" in
@@ -254,6 +270,10 @@ unknown_ids() {
 check_ids() {
   local errs
   if ! errs="$(unknown_ids 2>&1)"; then
+    # The message lists every app there is.
+    STATUS_ALL=1 STATUS_LOADED=0 STATUS_DIR="" STATUS_SCRIPTS=()
+    load_status quiet
+    errs="$(unknown_ids 2>&1 || true)"
     stillwater_inline_end erase
     printf '%s\n' "$errs" >&2
     exit 1
@@ -292,6 +312,7 @@ prompt_interactive() {
 
 if [[ "$LIST" == 1 ]]; then
   load_status
+  check_ids
   print_list
   exit 0
 fi
