@@ -128,6 +128,10 @@ try {
   $r = Invoke-Installer $Installer vscode
   if ($r.Code -eq 0) { Fail "a failed install should exit non-zero: $($r.Out)" }
   Assert-Has "$roaming/Code/User/settings.json" 'oops'
+  Put ".cursor/extensions/extensions.json" '{"oops": 1}'
+  $r = Invoke-Installer $Installer cursor
+  if ($r.Code -eq 0) { Fail "an extensions.json that is not a list should fail: $($r.Out)" }
+  if ((Read-File ".cursor/extensions/extensions.json") -cne '{"oops": 1}') { Fail "an extensions.json that is not a list should stay as it is" }
 
   # A theme folder linked to this checkout installs over itself without deleting it. A junction needs no admin rights.
   $repo = Join-Path $Tmp "repo"

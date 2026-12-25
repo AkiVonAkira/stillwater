@@ -54,7 +54,7 @@ seed() {
     "$H/.t3" "$H/.config/spicetify" "$H/AppData/Local/Microsoft/Windows Terminal"
   # VS Code keeps the extension list on one line.
   put .cursor/extensions/extensions.json '[{"identifier":{"id":"a.first"},"note":"[,]\\""},{"identifier":{"id":"kayzel.stillwater-theme"},"version":"0.1.0"},{"identifier":{"id":"b.last"}}]'
-  put .cursor/extensions/.obsolete '{"a.old-1.0.0":true,"kayzel.stillwater-theme-0.1.0":true}'
+  put .cursor/extensions/.obsolete '{\n  "a.old-1.0.0": true,\n  "kayzel.stillwater-theme-0.1.0": true\n}\n'
   put "$support/Cursor/User/settings.json" '// my { settings\n{\n  /* "workbench.colorTheme": "no" */\n  "editor.fontSize": 13,\n  "[css]": { "workbench.colorTheme": "nested" }, // keep\n}\n'
   put "$support/Code/User/settings.json" '{ "a": "http://x/{y}", "workbench.colorTheme" : "Old", "b": [1, 2] }'
   put "$support/VSCodium/User/settings.json" '{}'
@@ -138,7 +138,7 @@ $(printf '%s\n' "$before" >"$TMP/a"; snapshot | grep -vxFf "$TMP/a")"
 
   has .cursor/extensions/extensions.json '{"identifier":{"id":"a.first"},"note":"[,]\""},{"identifier":{"id":"b.last"}},{'
   has .cursor/extensions/extensions.json "\"version\":\"$VERSION\""
-  has .cursor/extensions/.obsolete '{"a.old-1.0.0":true}'
+  has .cursor/extensions/.obsolete '"a.old-1.0.0": true'
   has "$support/Cursor/User/settings.json" '/* "workbench.colorTheme": "no" */'
   has "$support/Cursor/User/settings.json" '"[css]": { "workbench.colorTheme": "nested" }, // keep'
   has "$support/Cursor/User/settings.json" $'\n  "workbench.colorTheme": "Stillwater",'
@@ -177,6 +177,9 @@ $(printf '%s\n' "$before" >"$TMP/a"; snapshot | grep -vxFf "$TMP/a")"
   put "$support/Code/User/settings.json" 'oops'
   if out="$(run "$mode" vscode 2>&1)"; then fail "$mode: a failed install should exit non-zero: $out"; fi
   has "$support/Code/User/settings.json" 'oops'
+  put .cursor/extensions/extensions.json '{"foo": "bar", "arr": [1, 2]}'
+  if out="$(run "$mode" cursor 2>&1)"; then fail "$mode: an extensions.json that is not a list should fail: $out"; fi
+  has .cursor/extensions/extensions.json '{"foo": "bar", "arr": [1, 2]}'
 }
 
 # A theme folder linked to this checkout installs over itself without deleting it.

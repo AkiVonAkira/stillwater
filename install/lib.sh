@@ -287,8 +287,13 @@ stillwater_register_vscode_extension() {
   mkdir -p "$root"
   if [[ -f "$obsolete" ]]; then
     tmp="$(mktemp)"
-    sed -E -e 's/,[[:space:]]*"kayzel\.stillwater-theme-[^"]+"[[:space:]]*:[[:space:]]*true//g' \
-      -e 's/"kayzel\.stillwater-theme-[^"]+"[[:space:]]*:[[:space:]]*true[[:space:]]*,?//g' "$obsolete" >"$tmp"
+    # The whole file at once, because the comma before our entry can sit on the line above.
+    awk '{ text = text $0 "\n" }
+      END {
+        ws = "[ \t\r\n]*"; ours = "\"kayzel[.]stillwater-theme-[^\"]+\"" ws ":" ws "true"
+        gsub("," ws ours, "", text); gsub(ours ws ",?" ws, "", text)
+        printf "%s", text
+      }' "$obsolete" >"$tmp"
     stillwater_write_back "$tmp" "$obsolete"
   fi
   path="${dest//\\//}"
@@ -320,8 +325,13 @@ stillwater_register_vscode_extension() {
           else if (c == "\"") quoted = 0
           continue
         }
+        if (depth == 0) {
+          if (c ~ /[ \t\r\n]/) continue
+          if (c != "[") exit 1
+          depth = 1; array = 1
+          continue
+        }
         if (c == "\"") quoted = 1
-        if (depth == 0) { if (c == "[") { depth = 1; array = 1 }; continue }
         if (c == "{" || c == "[") depth++
         else if (c == "}" || c == "]") { depth--; if (depth == 0) break }
         if (depth == 1 && c == ",") { keep(); continue }

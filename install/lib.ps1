@@ -235,7 +235,9 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
   }
   $list = @()
   if (Test-Path -LiteralPath $jsonPath) {
-    $parsed = Get-Content -Raw -LiteralPath $jsonPath | ConvertFrom-Json
+    $raw = [string](Get-Content -Raw -LiteralPath $jsonPath)
+    if ($raw.Trim() -and -not $raw.TrimStart().StartsWith("[")) { throw "$jsonPath is not a JSON list, so Stillwater left it alone." }
+    $parsed = $raw | ConvertFrom-Json
     if ($parsed) { $list = @($parsed) }
   }
   $list = @($list | Where-Object { $_.identifier.id -ne $id })
