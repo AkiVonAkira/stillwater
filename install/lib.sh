@@ -134,7 +134,9 @@ stillwater_backup() {
     stillwater_note "Cannot create a backup beside $file. Check the folder permissions."
     return 1
   fi
-  if ! cp -p "$file" "$tmp" || ! ln "$tmp" "$copy"; then
+  # exFAT has no hard links. Reserve the name exclusively before moving the copy.
+  if ! cp -p "$file" "$tmp" || { ! ln "$tmp" "$copy" 2>/dev/null &&
+      ! (set -C; : >"$copy" && mv -f "$tmp" "$copy"); }; then
     rm -f "$tmp"
     stillwater_note "Could not back up $file, so Stillwater left it alone."
     return 1
@@ -262,22 +264,26 @@ stillwater_cr() {
 # without the key gets LINE at the top. BINMODE keeps Git Bash from dropping Windows line ends.
 stillwater_set_line() {
   local file="$1" key="$2" line="$3" mode="${4:-replace}"
-  local tmp newline=1
+  local tmp newline=1 add=0 bom=$'\357\273\277'
   stillwater_check_config "$file" || return 1
-  if ! grep -q "^$key[[:space:]]*=" "$file"; then
+  if ! LC_ALL=C grep -Eq "^($bom)?$key[[:space:]]*=" "$file"; then
     [[ "$mode" == add ]] || return 0
-    tmp="$(mktemp)"
-    printf '%s%s\n' "$line" "$(stillwater_cr "$file")" >"$tmp"
-    cat "$file" >>"$tmp"
-  else
-    tmp="$(mktemp)"
-    if [[ -n "$(tail -c 1 "$file")" ]]; then newline=0; fi
-    LINE="$line" awk -v BINMODE=3 -v key="$key" -v newline="$newline" '
-      NR > 1 { printf "\n" }
-      $0 ~ ("^" key "[[:space:]]*=") { $0 = ENVIRON["LINE"] (/\r$/ ? "\r" : "") }
-      { printf "%s", $0 }
-      END { if (newline) printf "\n" }' "$file" >"$tmp"
+    add=1
   fi
+  tmp="$(mktemp)" || return 1
+  if [[ -n "$(tail -c 1 "$file")" ]]; then newline=0; fi
+  LC_ALL=C LINE="$line" awk -v BINMODE=3 -v key="$key" -v newline="$newline" -v add="$add" '
+    NR == 1 {
+      if (substr($0, 1, 3) == "\357\273\277") { printf "%s", substr($0, 1, 3); $0 = substr($0, 4) }
+      if (add) printf "%s%s\n", ENVIRON["LINE"], (/\r$/ ? "\r" : "")
+    }
+    NR > 1 { printf "\n" }
+    $0 ~ ("^" key "[[:space:]]*=") { $0 = ENVIRON["LINE"] (/\r$/ ? "\r" : "") }
+    { printf "%s", $0 }
+    END {
+      if (NR == 0 && add) printf "%s", ENVIRON["LINE"]
+      if (newline) printf "\n"
+    }' "$file" >"$tmp" || { rm -f "$tmp"; return 1; }
   stillwater_write_back "$tmp" "$file"
 }
 
@@ -290,8 +296,8 @@ stillwater_replace_config() {
     return 0
   fi
   mkdir -p "$(dirname "$dest")"
-  tmp="$(mktemp)"
-  cat "$src" >"$tmp"
+  tmp="$(mktemp)" || return 1
+  cat "$src" >"$tmp" || { rm -f "$tmp"; return 1; }
   stillwater_write_back "$tmp" "$dest"
 }
 
@@ -299,15 +305,15 @@ stillwater_append_line() {
   local file="$1" line="$2" pattern="$3" tmp cr=""
   stillwater_check_config "$file" || return 1
   if [[ -f "$file" ]] && grep -Eq "$pattern" "$file"; then return 0; fi
-  tmp="$(mktemp)"
+  tmp="$(mktemp)" || return 1
   if [[ -s "$file" ]]; then
-    cat "$file" >"$tmp"
+    cat "$file" >"$tmp" || { rm -f "$tmp"; return 1; }
     cr="$(stillwater_cr "$file")"
   fi
   if [[ -s "$file" && -n "$(tail -c 1 "$file")" ]]; then
-    printf '%s\n%s' "$cr" "$line" >>"$tmp"
+    printf '%s\n%s' "$cr" "$line" >>"$tmp" || { rm -f "$tmp"; return 1; }
   else
-    printf '%s%s\n' "$line" "$cr" >>"$tmp"
+    printf '%s%s\n' "$line" "$cr" >>"$tmp" || { rm -f "$tmp"; return 1; }
   fi
   stillwater_write_back "$tmp" "$file"
 }
@@ -322,14 +328,14 @@ stillwater_json_set() {
   if stillwater_json_empty "$file"; then
     [[ "$mode" == add ]] || return 0
     mkdir -p "$(dirname "$file")"
-    tmp="$(mktemp)"
-    printf '{\n  "%s": %s\n}\n' "$key" "$value" >"$tmp"
+    tmp="$(mktemp)" || return 1
+    printf '{\n  "%s": %s\n}\n' "$key" "$value" >"$tmp" || { rm -f "$tmp"; return 1; }
     stillwater_write_json "$tmp" "$file"
     return
   else
     [[ $? == 1 ]] || return 1
   fi
-  tmp="$(mktemp)"
+  tmp="$(mktemp)" || return 1
   newline=1
   if [[ -n "$(tail -c 1 "$file")" ]]; then newline=0; fi
   if ! LC_ALL=C VALUE="$value" awk -v BINMODE=3 -v key="$key" -v mode="$mode" -v newline="$newline" -v cr="$(stillwater_cr "$file")" '
@@ -481,7 +487,7 @@ stillwater_register_vscode_extension() {
   stillwater_check_config "$obsolete" "$json" || return 1
   mkdir -p "$root"
   if [[ -f "$obsolete" ]] && grep -q 'kayzel.stillwater-theme-' "$obsolete"; then
-    tmp="$(mktemp)"
+    tmp="$(mktemp)" || return 1
     # The whole file at once, because the comma before our entry can sit on the line above.
     local newline=1
     if [[ -n "$(tail -c 1 "$obsolete")" ]]; then newline=0; fi
@@ -490,8 +496,8 @@ stillwater_register_vscode_extension() {
         ws = "[ \t\r\n]*"; ours = "\"kayzel[.]stillwater-theme-[^\"]+\"" ws ":" ws "true"
         gsub("," ws ours, "", text); gsub(ours ws ",?" ws, "", text)
         printf "%s", newline ? text : substr(text, 1, length(text) - 1)
-      }' "$obsolete" >"$tmp"
-    stillwater_write_json "$tmp" "$obsolete"
+      }' "$obsolete" >"$tmp" || { rm -f "$tmp"; return 1; }
+    stillwater_write_json "$tmp" "$obsolete" || return 1
   fi
   path="${dest//\\//}"
   if [[ "$path" =~ ^/?([A-Za-z]):?/(.*)$ && "$(stillwater_platform)" == windows ]]; then
@@ -500,8 +506,8 @@ stillwater_register_vscode_extension() {
   entry="$(printf '{"identifier":{"id":"%s"},"version":"%s","location":{"$mid":1,"path":"%s","scheme":"file"},"relativeLocation":"%s","metadata":{"installedTimestamp":%s000,"pinned":true,"source":"vsix","isPreReleaseVersion":false,"hasPreReleaseVersion":false}}' \
     "$id" "$(stillwater_version)" "$path" "$folder" "$(date +%s)")"
   if stillwater_json_empty "$json"; then
-    tmp="$(mktemp)"
-    printf '[%s]\n' "$entry" >"$tmp"
+    tmp="$(mktemp)" || return 1
+    printf '[%s]\n' "$entry" >"$tmp" || { rm -f "$tmp"; return 1; }
     stillwater_write_json "$tmp" "$json"
     return
   else
@@ -511,7 +517,7 @@ stillwater_register_vscode_extension() {
   if grep -qF -- "${entry%%,\"metadata\"*}" "$json"; then
     return 0
   fi
-  tmp="$(mktemp)"
+  tmp="$(mktemp)" || return 1
   # Splits the array at its top-level commas and drops the entry that carries our id.
   local end=""
   if [[ -z "$(tail -c 1 "$json")" ]]; then end=$'\n'; fi
@@ -523,7 +529,7 @@ stillwater_register_vscode_extension() {
     { text = text $0 "\n" }
     END {
       n = length(text); depth = 0
-      for (i = 1; i <= n; i++) {
+      for (i = substr(text, 1, 3) == "\357\273\277" ? 4 : 1; i <= n; i++) {
         c = substr(text, i, 1)
         if (quoted) {
           item = item c

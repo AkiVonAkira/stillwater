@@ -27,13 +27,21 @@ set_palette() {
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || ! -f "$conf" ]]; then
     return 0
   fi
-  tmp="$(mktemp)"
+  tmp="$(mktemp)" || return 1
   local newline=1
   if [[ -n "$(tail -c 1 "$conf")" ]]; then newline=0; fi
   awk -v BINMODE=3 -v cr="$(stillwater_cr "$conf")" -v newline="$newline" '
-    function emit(line) { printf "%s%s", sep, line; sep = "\n" }
+    function emit(line) {
+      if (seen) printf "%s\n", ending
+      ending = sub(/\r$/, "", line) ? "\r" : ""
+      printf "%s", line
+      seen = 1
+    }
     function rest(i) {
-      for (i = 1; i <= 2; i++) if (!done[i]) emit(key[i] " = " val[i] cr)
+      for (i = 1; i <= 2; i++) if (!done[i]) {
+        if (global && !newline) ending = cr
+        emit(key[i] " = " val[i] cr)
+      }
     }
     BEGIN {
       key[1] = "dark_theme_color_palette"; val[1] = "stillwater"
@@ -51,8 +59,8 @@ set_palette() {
       }
     }
     { emit($0) }
-    END { if (global) rest(); if (newline) printf "\n" }
-  ' "$conf" >"$tmp"
+    END { if (global) rest(); if (newline) printf "%s\n", ending }
+  ' "$conf" >"$tmp" || { rm -f "$tmp"; return 1; }
   stillwater_write_back "$tmp" "$conf"
 }
 
