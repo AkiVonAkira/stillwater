@@ -73,7 +73,7 @@ check_copies() {
     file="${line#* * }"
     if [[ "$file" == *.bak ]]; then
       [[ -f "$was/${file%.bak}" ]] || fail "$mode: $file is a copy of a file the user did not have"
-    elif [[ -s "$was/$file" && "$old" != *$'\n'"$line"$'\n'* ]]; then
+    elif [[ -f "$was/$file" && "$old" != *$'\n'"$line"$'\n'* ]]; then
       cmp -s "$was/$file" "$H/$file.bak" || fail "$mode: $file changed without a copy of the original beside it"
       [[ "$out" == *"/${file#./}.bak"* ]] || fail "$mode: the installer should print where the copy of $file is: $out"
     else
@@ -131,7 +131,7 @@ windows_ends() {
 
   has "$support/Cursor/User/settings.json" $'\r\n  "workbench.colorTheme": "Stillwater",\r\n'
   has .cursor/extensions/.obsolete $'"a.old-1.0.0": true\r\n'
-  has "$kitty/kitty.conf" $'font_size 11\r\ninclude themes/Stillwater.conf\r\n'
+  has "$kitty/kitty.conf" $'font_size 11\r\ninclude themes/Stillwater.conf'
   has "$btop/btop.conf" $'color_theme = "stillwater"\r\nvim_keys = true\r\n'
   has "$ghostty/config" $'theme = Stillwater\r\n'
   has "$helix/config.toml" $'theme = "stillwater"\r\n[editor]\r\n'
@@ -236,6 +236,7 @@ refuse() {
   run "$mode" vscode >/dev/null 2>&1 || fail "$mode: reinstalling over a changed theme exited non-zero"
   has "$settings" '"Stillwater"'
   has "$settings.bak" '"Old"'
+  has "$settings.bak.1" '"Third"'
 
   # A config that is not an object is reported, not overwritten.
   for bad in 'oops' 'oops {"a": 1}' '{"a": 1' '{"workbench.colorTheme": }'; do
@@ -259,7 +260,7 @@ linked() {
   [[ -f "$H/repo/vscode/themes/stillwater-color-theme.json" ]] || fail "installing over a link deleted the checkout's theme"
 }
 
-# A change that breaks the JSON is undone.
+# Invalid changes must never reach the live file.
 restores() {
   local bad
   H="$TMP/restore"
@@ -270,8 +271,8 @@ restores() {
     if out="$("$BASH_EXE" -c 'source "$1/install/lib.sh"; stillwater_write_json "$2/tmp" "$2/settings.json"' _ "$ROOT" "$H" 2>&1)"; then
       fail "a change to $bad should fail"
     fi
-    [[ "$(cat "$H/settings.json")" == '{"a": 1}' ]] || fail "a change to $bad should be undone: $(cat "$H/settings.json")"
-    grep -q 'put your version back' <<<"$out" || fail "an undone change should say so: $out"
+    [[ "$(cat "$H/settings.json")" == '{"a": 1}' ]] || fail "a change to $bad should be rejected: $(cat "$H/settings.json")"
+    grep -q 'left it alone' <<<"$out" || fail "a rejected change should say so: $out"
   done
 }
 

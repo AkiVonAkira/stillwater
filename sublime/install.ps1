@@ -47,8 +47,9 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-SublimeDest
-    Copy-StillwaterFile $Src $dest
     $prefs = Join-Path (Split-Path (Split-Path $dest -Parent) -Parent) "User\Preferences.sublime-settings"
+    Assert-StillwaterReadable $prefs
+    Copy-StillwaterFile $Src $dest
     Set-StillwaterJson $prefs "color_scheme" '"Packages/Stillwater/Stillwater.sublime-color-scheme"' -Replace
     Write-Output $dest
   }

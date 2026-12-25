@@ -59,8 +59,9 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
-    stillwater_copy_file "$SRC" "$dest"
     config="$(dirname "$(dirname "$dest")")/config.toml"
+    stillwater_check_config "$config"
+    stillwater_copy_file "$SRC" "$dest"
     if [[ -f "$config" && "${STILLWATER_DRY_RUN:-0}" != 1 ]]; then
       stillwater_set_line "$config" theme 'theme = "stillwater"' add
     fi

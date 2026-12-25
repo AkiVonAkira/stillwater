@@ -57,16 +57,16 @@ apply_kitty() {
     return 0
   fi
   # Ryoku re-renders current-theme.conf on every theme change, but never ships user.conf.
-  if [[ -f "$conf" ]] && grep -q 'include user.conf' "$conf"; then
-    stillwater_append_line "$dir/user.conf" 'include themes/Stillwater.conf' themes/Stillwater.conf
+  if [[ -f "$conf" ]] && grep -Eq '^[[:space:]]*(glob)?include[[:space:]]+user[.]conf[[:space:]]*$' "$conf"; then
+    stillwater_append_line "$dir/user.conf" 'include themes/Stillwater.conf' '^[[:space:]]*(glob)?include[[:space:]]+themes/Stillwater[.]conf[[:space:]]*$'
     return 0
   fi
-  if [[ -f "$dir/current-theme.conf" ]] || { [[ -f "$conf" ]] && grep -q 'current-theme.conf' "$conf"; }; then
+  if [[ -f "$dir/current-theme.conf" ]] || { [[ -f "$conf" ]] && grep -Eq '^[[:space:]]*(glob)?include[[:space:]]+current-theme[.]conf[[:space:]]*$' "$conf"; }; then
     stillwater_replace_config "$SRC" "$dir/current-theme.conf"
     return 0
   fi
   if [[ -f "$conf" ]]; then
-    stillwater_append_line "$conf" 'include themes/Stillwater.conf' themes/Stillwater.conf
+    stillwater_append_line "$conf" 'include themes/Stillwater.conf' '^[[:space:]]*(glob)?include[[:space:]]+themes/Stillwater[.]conf[[:space:]]*$'
   fi
 }
 
@@ -80,7 +80,7 @@ case "$ACTION" in
     dir="$(config_dir)"
     pairs=("$SRC" "$dest")
     dests=("$dest")
-    if [[ -f "$dest" && -f "$dir/current-theme.conf" ]] && ! grep -q 'include user.conf' "$dir/kitty.conf" 2>/dev/null; then
+    if [[ -f "$dest" && -f "$dir/current-theme.conf" ]] && ! grep -Eq '^[[:space:]]*(glob)?include[[:space:]]+user[.]conf[[:space:]]*$' "$dir/kitty.conf" 2>/dev/null; then
       pairs+=("$SRC" "$dir/current-theme.conf")
       dests+=("$dir/current-theme.conf")
     fi
@@ -92,6 +92,7 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
+    stillwater_check_config "${dest%/*/*}/kitty.conf" "${dest%/*/*}/current-theme.conf" "${dest%/*/*}/user.conf"
     stillwater_copy_file "$SRC" "$dest"
     apply_kitty "$(config_dir)"
     printf '%s\n' "$dest"

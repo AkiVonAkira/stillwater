@@ -56,6 +56,7 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-BtopDest
+    Assert-StillwaterReadable (Join-Path (Get-BtopDir) "btop.conf")
     Copy-StillwaterFile $Src $dest
     Set-BtopTheme
     Write-Output $dest

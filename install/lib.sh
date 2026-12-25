@@ -94,36 +94,74 @@ stillwater_note() {
   fi
 }
 
-# Keeps the user's own config as FILE.bak, beside the file a link points to. The first copy stays,
-# and a file that Stillwater wrote whole, which opens with its header, is never copied.
-stillwater_backup() {
-  local file="$1" link hops=0
-  while [[ -L "$file" && "$hops" -lt 40 ]]; do
-    link="$(readlink "$file")"
-    if [[ "$link" == /* ]]; then file="$link"; else file="$(dirname "$file")/$link"; fi
-    hops=$((hops + 1))
+stillwater_check_config() {
+  local file
+  for file in "$@"; do
+    if [[ -e "$file" || -L "$file" ]]; then
+      if [[ ! -f "$file" || ! -r "$file" ]] || ! : <"$file"; then
+        stillwater_note "Cannot read $file as a regular file. Check its permissions and links."
+        return 1
+      fi
+    fi
   done
-  if [[ ! -s "$file" || -e "$file.bak" || -L "$file.bak" ]]; then
-    return 0
-  fi
-  if [[ "$(head -n 1 "$file")" =~ ^(#|//)\ Stillwater ]]; then
-    return 0
-  fi
-  if ! cp -p "$file" "$file.bak"; then
-    stillwater_note "Could not copy $file, so Stillwater left it alone."
-    return 1
-  fi
-  stillwater_note "Kept your config as $file.bak"
 }
 
-# The one way to change a config the user already has: TMP becomes the content of DEST, after a copy.
-# Writing into the file keeps a symlinked dotfile a link, and keeps the file's mode.
+stillwater_target() {
+  local file="$1" link hops=0
+  while [[ -L "$file" ]]; do
+    (( hops < 40 )) || return 1
+    link="$(readlink "$file")" || return 1
+    if [[ "$link" == /* || "$file" != */* ]]; then file="$link"; else file="${file%/*}/$link"; fi
+    hops=$((hops + 1))
+  done
+  printf '%s\n' "$file"
+}
+
+# Publish a complete snapshot without replacing a backup another install just made.
+stillwater_backup() {
+  local file copy last="" tmp i=0
+  stillwater_check_config "$1" || return 1
+  file="$(stillwater_target "$1")" || return 1
+  [[ -f "$file" ]] || return 0
+  copy="$file.bak"
+  while [[ -e "$copy" || -L "$copy" ]]; do
+    last="$copy"
+    i=$((i + 1))
+    copy="$file.bak.$i"
+  done
+  if [[ -f "$last" && ! -L "$last" ]] && cmp -s "$file" "$last"; then return 0; fi
+  if ! tmp="$(mktemp "$file.bak.XXXXXX")"; then
+    stillwater_note "Cannot create a backup beside $file. Check the folder permissions."
+    return 1
+  fi
+  if ! cp -p "$file" "$tmp" || ! ln "$tmp" "$copy"; then
+    rm -f "$tmp"
+    stillwater_note "Could not back up $file, so Stillwater left it alone."
+    return 1
+  fi
+  rm -f "$tmp"
+  stillwater_note "Kept your config as $copy"
+}
+
 stillwater_write_back() {
-  local tmp="$1"
-  local dest="$2"
-  if ! cmp -s "$tmp" "$dest"; then
+  local tmp="$1" dest stage
+  stillwater_check_config "$2" || { rm -f "$tmp"; return 1; }
+  dest="$(stillwater_target "$2")" || { rm -f "$tmp"; return 1; }
+  if cmp -s "$tmp" "$dest"; then rm -f "$tmp"; return 0; fi
+  if [[ -f "$dest" && ( ! -w "$dest" || ( ! -O "$dest" && "$EUID" != 0 ) ) ]]; then
+    stillwater_note "Cannot write $dest. Check its permissions."
+    rm -f "$tmp"
+    return 1
+  fi
+  if [[ -f "$dest" ]]; then
     stillwater_backup "$dest" || { rm -f "$tmp"; return 1; }
-    cat "$tmp" >"$dest" || return 1
+  fi
+  if ! stage="$(mktemp "$dest.tmp.XXXXXX")" ||
+     { [[ -f "$dest" ]] && ! cp -p "$dest" "$stage"; } ||
+     ! cat "$tmp" >"$stage" || ! mv -f "$stage" "$dest"; then
+    rm -f "$tmp" "$stage"
+    stillwater_note "Could not replace $dest, so Stillwater left it alone."
+    return 1
   fi
   rm -f "$tmp"
 }
@@ -185,33 +223,32 @@ stillwater_json_kind() {
     }' "$1"
 }
 
-# stillwater_write_back for JSON. Parses the file before and after, and puts it back when the change
-# broke it. Strict JSON has to stay strict, because apps such as Obsidian do not read comments.
+# grep returns 1 for whitespace alone and 2 for a read failure.
+stillwater_json_empty() {
+  local status
+  [[ -f "$1" ]] || return 0
+  grep -q '[^[:space:]]' "$1" && return 1
+  status=$?
+  if [[ "$status" != 1 ]]; then
+    stillwater_note "Cannot read $1. Check its permissions."
+    return 2
+  fi
+}
+
+# Validate the candidate before publishing it. Strict JSON must stay strict.
 stillwater_write_json() {
-  local tmp="$1"
-  local dest="$2"
-  local before after was
-  if cmp -s "$tmp" "$dest"; then
-    rm -f "$tmp"
-    return 0
+  local tmp="$1" dest="$2" before=json after
+  if cmp -s "$tmp" "$dest"; then rm -f "$tmp"; return 0; fi
+  if ! stillwater_json_empty "$dest"; then
+    before="$(stillwater_json_kind "$dest")" || before=""
   fi
-  before="$(stillwater_json_kind "$dest")"
-  if [[ -z "$before" ]]; then
+  after="$(stillwater_json_kind "$tmp")" || after=""
+  if [[ -z "$before" || -z "$after" || "$before" == json && "$after" != json ]]; then
     rm -f "$tmp"
-    stillwater_note "$dest is not valid JSON, so Stillwater left it alone."
+    stillwater_note "$dest is not valid JSON before or after the change, so Stillwater left it alone."
     return 1
   fi
-  was="$(mktemp)"
-  cat "$dest" >"$was" || return 1
-  stillwater_write_back "$tmp" "$dest" || { rm -f "$was"; return 1; }
-  after="$(stillwater_json_kind "$dest")"
-  if [[ -z "$after" || "$before" == json && "$after" != json ]]; then
-    cat "$was" >"$dest"
-    rm -f "$was"
-    stillwater_note "$dest did not parse after the change, so Stillwater put your version back."
-    return 1
-  fi
-  rm -f "$was"
+  stillwater_write_back "$tmp" "$dest"
 }
 
 # Prints a carriage return when FILE has Windows line ends, for the lines we add to it.
@@ -225,7 +262,8 @@ stillwater_cr() {
 # without the key gets LINE at the top. BINMODE keeps Git Bash from dropping Windows line ends.
 stillwater_set_line() {
   local file="$1" key="$2" line="$3" mode="${4:-replace}"
-  local tmp
+  local tmp newline=1
+  stillwater_check_config "$file" || return 1
   if ! grep -q "^$key[[:space:]]*=" "$file"; then
     [[ "$mode" == add ]] || return 0
     tmp="$(mktemp)"
@@ -233,9 +271,12 @@ stillwater_set_line() {
     cat "$file" >>"$tmp"
   else
     tmp="$(mktemp)"
-    awk -v BINMODE=3 -v key="$key" -v line="$line" '
-      $0 ~ ("^" key "[[:space:]]*=") { print line (/\r$/ ? "\r" : ""); next }
-      { print }' "$file" >"$tmp"
+    if [[ -n "$(tail -c 1 "$file")" ]]; then newline=0; fi
+    LINE="$line" awk -v BINMODE=3 -v key="$key" -v newline="$newline" '
+      NR > 1 { printf "\n" }
+      $0 ~ ("^" key "[[:space:]]*=") { $0 = ENVIRON["LINE"] (/\r$/ ? "\r" : "") }
+      { printf "%s", $0 }
+      END { if (newline) printf "\n" }' "$file" >"$tmp"
   fi
   stillwater_write_back "$tmp" "$file"
 }
@@ -248,58 +289,53 @@ stillwater_replace_config() {
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || "$src" -ef "$dest" ]]; then
     return 0
   fi
-  if [[ ! -f "$dest" ]]; then
-    stillwater_copy_file "$src" "$dest"
-    return
-  fi
+  mkdir -p "$(dirname "$dest")"
   tmp="$(mktemp)"
   cat "$src" >"$tmp"
   stillwater_write_back "$tmp" "$dest"
 }
 
-# Adds a line to a config that does not mention NEEDLE yet. A last line without a newline would swallow it.
 stillwater_append_line() {
-  local file="$1"
-  local line="$2"
-  local needle="$3"
-  local tmp cr
-  if [[ ! -f "$file" ]]; then
-    printf '%s\n' "$line" >"$file"
-    return
-  fi
-  if grep -qF -- "$needle" "$file"; then
-    return 0
-  fi
+  local file="$1" line="$2" pattern="$3" tmp cr=""
+  stillwater_check_config "$file" || return 1
+  if [[ -f "$file" ]] && grep -Eq "$pattern" "$file"; then return 0; fi
   tmp="$(mktemp)"
-  cat "$file" >"$tmp"
-  cr="$(stillwater_cr "$file")"
-  if [[ -s "$tmp" && -n "$(tail -c 1 "$tmp")" ]]; then
-    printf '%s\n' "$cr" >>"$tmp"
+  if [[ -s "$file" ]]; then
+    cat "$file" >"$tmp"
+    cr="$(stillwater_cr "$file")"
   fi
-  printf '%s%s\n' "$line" "$cr" >>"$tmp"
+  if [[ -s "$file" && -n "$(tail -c 1 "$file")" ]]; then
+    printf '%s\n%s' "$cr" "$line" >>"$tmp"
+  else
+    printf '%s%s\n' "$line" "$cr" >>"$tmp"
+  fi
   stillwater_write_back "$tmp" "$file"
 }
 
-# Sets a top-level key in a JSON or JSONC file and leaves every other byte alone. VALUE is JSON.
-# With `replace`, a file without the key stays as it is. An object or array value is never replaced.
 stillwater_json_set() {
   local file="$1" key="$2" value="$3" mode="${4:-add}"
   local tmp newline
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
     return 0
   fi
-  if [[ ! -f "$file" ]] || ! grep -q '[^[:space:]]' "$file"; then
+  stillwater_check_config "$file" || return 1
+  if stillwater_json_empty "$file"; then
     [[ "$mode" == add ]] || return 0
     mkdir -p "$(dirname "$file")"
-    printf '{\n  "%s": %s\n}\n' "$key" "$value" >"$file"
-    return 0
+    tmp="$(mktemp)"
+    printf '{\n  "%s": %s\n}\n' "$key" "$value" >"$tmp"
+    stillwater_write_json "$tmp" "$file"
+    return
+  else
+    [[ $? == 1 ]] || return 1
   fi
   tmp="$(mktemp)"
   newline=1
   if [[ -n "$(tail -c 1 "$file")" ]]; then newline=0; fi
-  if ! LC_ALL=C awk -v BINMODE=3 -v key="$key" -v value="$value" -v mode="$mode" -v newline="$newline" -v cr="$(stillwater_cr "$file")" '
+  if ! LC_ALL=C VALUE="$value" awk -v BINMODE=3 -v key="$key" -v mode="$mode" -v newline="$newline" -v cr="$(stillwater_cr "$file")" '
     { text = text $0 "\n" }
     END {
+      value = ENVIRON["VALUE"]
       # A byte order mark stays where it is.
       start = substr(text, 1, 3) == "\357\273\277" ? 4 : 1
       n = length(text); depth = 0; open = 0; first = 0; want = 0; from = 0; to = 0
@@ -442,15 +478,18 @@ stillwater_register_vscode_extension() {
   root="$(dirname "$dest")"
   json="$root/extensions.json"
   obsolete="$root/.obsolete"
+  stillwater_check_config "$obsolete" "$json" || return 1
   mkdir -p "$root"
   if [[ -f "$obsolete" ]] && grep -q 'kayzel.stillwater-theme-' "$obsolete"; then
     tmp="$(mktemp)"
     # The whole file at once, because the comma before our entry can sit on the line above.
-    awk -v BINMODE=3 '{ text = text $0 "\n" }
+    local newline=1
+    if [[ -n "$(tail -c 1 "$obsolete")" ]]; then newline=0; fi
+    awk -v BINMODE=3 -v newline="$newline" '{ text = text $0 "\n" }
       END {
         ws = "[ \t\r\n]*"; ours = "\"kayzel[.]stillwater-theme-[^\"]+\"" ws ":" ws "true"
         gsub("," ws ours, "", text); gsub(ours ws ",?" ws, "", text)
-        printf "%s", text
+        printf "%s", newline ? text : substr(text, 1, length(text) - 1)
       }' "$obsolete" >"$tmp"
     stillwater_write_json "$tmp" "$obsolete"
   fi
@@ -460,9 +499,13 @@ stillwater_register_vscode_extension() {
   fi
   entry="$(printf '{"identifier":{"id":"%s"},"version":"%s","location":{"$mid":1,"path":"%s","scheme":"file"},"relativeLocation":"%s","metadata":{"installedTimestamp":%s000,"pinned":true,"source":"vsix","isPreReleaseVersion":false,"hasPreReleaseVersion":false}}' \
     "$id" "$(stillwater_version)" "$path" "$folder" "$(date +%s)")"
-  if [[ ! -f "$json" ]] || ! grep -q '[^[:space:]]' "$json"; then
-    printf '[%s]\n' "$entry" >"$json"
-    return 0
+  if stillwater_json_empty "$json"; then
+    tmp="$(mktemp)"
+    printf '[%s]\n' "$entry" >"$tmp"
+    stillwater_write_json "$tmp" "$json"
+    return
+  else
+    [[ $? == 1 ]] || return 1
   fi
   # Already registered. Only the install time would change.
   if grep -qF -- "${entry%%,\"metadata\"*}" "$json"; then
@@ -470,10 +513,11 @@ stillwater_register_vscode_extension() {
   fi
   tmp="$(mktemp)"
   # Splits the array at its top-level commas and drops the entry that carries our id.
-  if ! LC_ALL=C ENTRY="$entry" ID="$id" awk -v BINMODE=3 -v cr="$(stillwater_cr "$json")" '
+  local end=""
+  if [[ -z "$(tail -c 1 "$json")" ]]; then end=$'\n'; fi
+  if ! LC_ALL=C ENDING="$end" ENTRY="$entry" awk -v BINMODE=3 '
     function keep() {
-      gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", item)
-      if (item != "" && item !~ ("\"id\"[ \t\r\n]*:[ \t\r\n]*\"" ENVIRON["ID"] "\"")) out = out item ","
+      if (item ~ /[^ \t\r\n]/ && item !~ /"identifier"[ \t\r\n]*:[ \t\r\n]*\{[ \t\r\n]*"id"[ \t\r\n]*:[ \t\r\n]*"kayzel[.]stillwater-theme"/) out = out item ","
       item = ""
     }
     { text = text $0 "\n" }
@@ -490,7 +534,7 @@ stillwater_register_vscode_extension() {
         if (depth == 0) {
           if (c ~ /[ \t\r\n]/) continue
           if (c != "[") exit 1
-          depth = 1; array = 1
+          prefix = substr(text, 1, i); depth = 1; array = 1
           continue
         }
         if (c == "\"") quoted = 1
@@ -500,8 +544,11 @@ stillwater_register_vscode_extension() {
         item = item c
       }
       if (!array || depth != 0) exit 1
+      match(item, /[ \t\r\n]*$/)
+      tail = substr(item, RSTART) substr(text, i, length(text) - i)
+      item = substr(item, 1, RSTART - 1)
       keep()
-      print "[" out ENVIRON["ENTRY"] "]" cr
+      printf "%s%s%s%s%s", prefix, out, ENVIRON["ENTRY"], tail, ENVIRON["ENDING"]
     }' "$json" >"$tmp"; then
     rm -f "$tmp"
     stillwater_note "$json is not a JSON list, so Stillwater left it alone."

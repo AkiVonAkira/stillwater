@@ -51,6 +51,7 @@ case "$ACTION" in
     [[ "${1:-}" == "$ID" ]]
     theme="$(theme_dest)"
     profile="$(profile_dest)"
+    stillwater_check_config "$theme" "$profile"
     stillwater_replace_config "$THEME_SRC" "$theme"
     stillwater_replace_config "$PROFILE_SRC" "$profile"
     printf '%s\n' "$theme"

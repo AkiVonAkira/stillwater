@@ -81,9 +81,10 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(theme_dest)"
+    settings="$(dirname "$(dirname "$dest")")/settings.json"
+    stillwater_check_config "$settings"
     stillwater_copy_file "$THEME_SRC" "$dest"
     install_extension
-    settings="$(dirname "$(dirname "$dest")")/settings.json"
     stillwater_json_set "$settings" theme '"Stillwater"' replace
     printf '%s\n' "$dest"
     ;;

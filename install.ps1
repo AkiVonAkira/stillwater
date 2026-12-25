@@ -307,6 +307,7 @@ function Start-StillwaterInstallJob($Pool, $Script, [string]$Id, [string]$Base) 
   # variable, and binding it in a nested runspace fails every adapter.
   [void]$ps.AddScript({
     param($path, $ident, $root, $stillwaterHome, $dry, $extra)
+    $ErrorActionPreference = "Stop"
     $env:STILLWATER_ROOT = $root
     if ($stillwaterHome) { $env:STILLWATER_HOME = $stillwaterHome }
     $env:STILLWATER_DRY_RUN = $dry

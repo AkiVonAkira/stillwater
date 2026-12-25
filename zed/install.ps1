@@ -61,11 +61,12 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-ZedThemeDest
+    $settings = Join-Path (Split-Path (Split-Path $dest -Parent) -Parent) "settings.json"
+    Assert-StillwaterReadable $settings
     Copy-StillwaterFile $ThemeSrc $dest
     $ext = Get-ZedExtDest
     Copy-StillwaterFile (Join-Path $Root "zed\extension.toml") (Join-Path $ext "extension.toml")
     Copy-StillwaterFile $ThemeSrc (Join-Path $ext "themes\stillwater.json")
-    $settings = Join-Path (Split-Path (Split-Path $dest -Parent) -Parent) "settings.json"
     Set-StillwaterJson $settings "theme" '"Stillwater"' -Replace
     Write-Output $dest
   }

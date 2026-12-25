@@ -22,7 +22,7 @@ apply_fish() {
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
     return 0
   fi
-  stillwater_append_line "$user" 'source $__fish_config_dir/stillwater.fish' stillwater.fish
+  stillwater_append_line "$user" 'source $__fish_config_dir/stillwater.fish' '^[[:space:]]*source[[:space:]]+[^#]*/stillwater[.]fish[[:space:]]*$'
 }
 
 found() {
@@ -58,6 +58,7 @@ case "$ACTION" in
       printf '%s\n' "$dest"
       exit 0
     fi
+    stillwater_check_config "$XDG_CONFIG_HOME/ryoku/theme.json" "$XDG_CONFIG_HOME/fish/user.fish"
     mkdir -p "$dest"
     cp -a "$ROOT/ryoku/scheme.json" "$ROOT/ryoku/meta.json" "$dest/"
     theme_json="$XDG_CONFIG_HOME/ryoku/theme.json"

@@ -72,7 +72,9 @@ switch ($Action) {
   }
   "install" {
     $written = @()
-    foreach ($vault in Get-ObsidianVaults) {
+    $vaults = @(Get-ObsidianVaults)
+    foreach ($vault in $vaults) { Assert-StillwaterReadable (Join-Path $vault ".obsidian\appearance.json") }
+    foreach ($vault in $vaults) {
       if (-not $vault) { continue }
       $dest = Get-ObsidianThemeDest $vault
       Copy-StillwaterFile (Join-Path $SrcDir "manifest.json") (Join-Path $dest "manifest.json")

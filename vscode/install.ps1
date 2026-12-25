@@ -90,11 +90,14 @@ switch ($Action) {
   "install" {
     $id = $Only[0]
     $dest = Get-ExtDir $id
+    $settings = Get-SettingsPath $id
+    $parent = Split-Path -Parent $dest
+    Assert-StillwaterReadable @($settings, (Join-Path $parent "extensions.json"), (Join-Path $parent ".obsolete"))
     Remove-StillwaterOldVsCodeExtensions (Split-Path -Parent $dest) (Split-Path -Leaf $dest)
     Copy-StillwaterFile (Join-Path $Src "package.json") (Join-Path $dest "package.json")
     Copy-StillwaterTree (Join-Path $Src "themes") (Join-Path $dest "themes")
     Register-StillwaterVsCodeExtension $dest
-    Set-StillwaterJson (Get-SettingsPath $id) "workbench.colorTheme" '"Stillwater"'
+    Set-StillwaterJson $settings "workbench.colorTheme" '"Stillwater"'
     Write-Output $dest
   }
 }

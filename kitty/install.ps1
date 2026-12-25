@@ -40,17 +40,14 @@ function Set-KittyTheme {
   $conf = Join-Path $dir "kitty.conf"
   $current = Join-Path $dir "current-theme.conf"
   $hasCurrent = (Test-Path -LiteralPath $current -PathType Leaf) -or (
-    (Test-Path -LiteralPath $conf -PathType Leaf) -and (Select-String -LiteralPath $conf -Pattern "current-theme.conf" -Quiet)
+    (Test-Path -LiteralPath $conf -PathType Leaf) -and (Select-String -LiteralPath $conf -Pattern "^\s*(glob)?include\s+current-theme[.]conf\s*$" -Quiet)
   )
   if ($hasCurrent) {
     Copy-StillwaterConfig $Src $current
     return
   }
-  if ((Test-Path -LiteralPath $conf -PathType Leaf) -and -not (Select-String -LiteralPath $conf -Pattern "themes/Stillwater.conf" -Quiet)) {
-    $text = [System.IO.File]::ReadAllText($conf)
-    $eol = Get-StillwaterEol $text
-    $lead = if ($text -and -not $text.EndsWith("`n")) { $eol } else { "" }
-    Set-StillwaterConfig $conf "$text${lead}include themes/Stillwater.conf$eol"
+  if (Test-Path -LiteralPath $conf -PathType Leaf) {
+    Add-StillwaterLine $conf "include themes/Stillwater.conf" "(?m)^[ \t]*(glob)?include[ \t]+themes/Stillwater[.]conf[ \t]*\r?$"
   }
 }
 
@@ -74,6 +71,8 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-KittyDest
+    $dir = Get-KittyDir
+    Assert-StillwaterReadable @((Join-Path $dir "kitty.conf"), (Join-Path $dir "current-theme.conf"))
     Copy-StillwaterFile $Src $dest
     Set-KittyTheme
     Write-Output $dest

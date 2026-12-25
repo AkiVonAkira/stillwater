@@ -95,6 +95,7 @@ case "$ACTION" in
     [[ "${1:-}" == "$ID" ]]
     dir="$(config_dir)"
     dest="$(dest_file)"
+    stillwater_check_config "$dir/settings.json"
     stillwater_copy_file "$SRC" "$dest"
     stillwater_json_set "$dir/settings.json" custom_theme '"stillwater.json"'
     if stillwater_has_cmd spotifast; then

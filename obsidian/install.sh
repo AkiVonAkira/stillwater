@@ -78,8 +78,13 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dests=""
+    vaults=()
     while IFS= read -r vault; do
       [[ -n "$vault" ]] || continue
+      stillwater_check_config "$vault/.obsidian/appearance.json"
+      vaults+=("$vault")
+    done < <(vault_paths)
+    for vault in ${vaults[@]+"${vaults[@]}"}; do
       dest="$(theme_dest_for "$vault")"
       stillwater_copy_file "$SRC_DIR/manifest.json" "$dest/manifest.json"
       stillwater_copy_file "$SRC_DIR/theme.css" "$dest/theme.css"
@@ -89,7 +94,7 @@ case "$ACTION" in
       else
         dests="$dest"
       fi
-    done < <(vault_paths)
+    done
     printf '%s\n' "$dests"
     ;;
   *)

@@ -60,7 +60,7 @@ set_theme() {
   fi
   # Ryoku's config includes its matugen palette, then user.conf last, so the theme goes in user.conf.
   if grep -q '^config-file[[:space:]]*=[[:space:]]*?user\.conf[[:space:]]*$' "$conf"; then
-    stillwater_append_line "$1/user.conf" 'config-file = themes/Stillwater' themes/Stillwater
+    stillwater_append_line "$1/user.conf" 'config-file = themes/Stillwater' '^[[:space:]]*config-file[[:space:]]*=[[:space:]]*themes/Stillwater[[:space:]]*$'
     return 0
   fi
   stillwater_set_line "$conf" theme 'theme = Stillwater'
@@ -81,6 +81,7 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
+    stillwater_check_config "${dest%/*/*}/config" "${dest%/*/*}/user.conf"
     stillwater_copy_file "$SRC" "$dest"
     set_theme "$(config_dir)"
     printf '%s\n' "$dest"

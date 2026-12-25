@@ -43,9 +43,10 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-HelixDest
+    $config = Join-Path (Split-Path (Split-Path $dest -Parent) -Parent) "config.toml"
+    Assert-StillwaterReadable $config
     Copy-StillwaterFile $Src $dest
     if ($env:STILLWATER_DRY_RUN -ne "1") {
-      $config = Join-Path (Split-Path (Split-Path $dest -Parent) -Parent) "config.toml"
       if (Test-Path -LiteralPath $config) {
         $raw = [System.IO.File]::ReadAllText($config)
         if ($raw -match '(?m)^theme\s*=') {

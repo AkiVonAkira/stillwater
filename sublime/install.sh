@@ -67,8 +67,9 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
-    stillwater_copy_file "$SRC" "$dest"
     prefs="$(dirname "$(dirname "$dest")")/User/Preferences.sublime-settings"
+    stillwater_check_config "$prefs"
+    stillwater_copy_file "$SRC" "$dest"
     stillwater_json_set "$prefs" color_scheme '"Packages/Stillwater/Stillwater.sublime-color-scheme"' replace
     printf '%s\n' "$dest"
     ;;

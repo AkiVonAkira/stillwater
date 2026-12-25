@@ -124,16 +124,40 @@ function Write-StillwaterNote([string]$Text) {
   }
 }
 
-# Keeps the user's own config as FILE.bak, beside the file a link points to. The first copy stays,
-# and a file that Stillwater wrote whole, which opens with its header, is never copied.
+function Assert-StillwaterReadable([string[]]$Files) {
+  foreach ($file in $Files) {
+    if (Test-Path -LiteralPath $file) {
+      try { [IO.File]::OpenRead($file).Dispose() }
+      catch { throw "Cannot read $file. $($_.Exception.Message)" }
+    }
+  }
+}
+
+function Get-StillwaterTarget([string]$File) {
+  $link = [IO.File]::ResolveLinkTarget($File, $true)
+  if ($link) { return $link.FullName }
+  return $File
+}
+
 function Backup-StillwaterFile([string]$File) {
-  $link = (Get-Item -LiteralPath $File -Force).ResolveLinkTarget($true)
-  if ($link) { $File = $link.FullName }
-  if (Get-Item -LiteralPath "$File.bak" -Force -ErrorAction Ignore) { return }
-  $text = [System.IO.File]::ReadAllText($File)
-  if (-not $text -or $text -cmatch '^(#|//) Stillwater') { return }
-  [System.IO.File]::Copy($File, "$File.bak")
-  Write-StillwaterNote "Kept your config as $File.bak"
+  $ErrorActionPreference = "Stop"
+  $File = Get-StillwaterTarget $File
+  $copy = "$File.bak"
+  $last = $null
+  $i = 0
+  while ($item = Get-Item -LiteralPath $copy -Force -ErrorAction Ignore) {
+    $last = $item
+    $i++
+    $copy = "$File.bak.$i"
+  }
+  if ($last -and -not $last.LinkType -and -not $last.PSIsContainer -and
+      [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($File), [IO.File]::ReadAllBytes($last.FullName))) { return }
+  $tmp = "$File.bak.$([guid]::NewGuid().ToString('N'))"
+  try {
+    [IO.File]::Copy($File, $tmp)
+    [IO.File]::Move($tmp, $copy)
+  } finally { [IO.File]::Delete($tmp) }
+  Write-StillwaterNote "Kept your config as $copy"
 }
 
 # Prints json, jsonc (comments or trailing commas), or nothing when the text does not parse.
@@ -152,40 +176,58 @@ function Get-StillwaterJsonKind([string]$Text) {
   return ""
 }
 
-# The one way to change a config the user already has. Copies it first, and writes only a change.
-# With -Json it parses the file before and after, and puts it back when the change broke it. Strict
-# JSON has to stay strict, because apps such as Obsidian do not read comments.
 function Set-StillwaterConfig([string]$File, [string]$Text, [switch]$Json) {
+  $ErrorActionPreference = "Stop"
   if ($env:STILLWATER_DRY_RUN -eq "1") { return }
-  if (-not (Test-Path -LiteralPath $File -PathType Leaf)) {
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $File) | Out-Null
-    [System.IO.File]::WriteAllText($File, $Text)
-    return
+  $exists = Test-Path -LiteralPath $File
+  $encoding = [Text.UTF8Encoding]::new($false, $true)
+  $before = "json"
+  if ($exists) {
+    $File = Get-StillwaterTarget $File
+    $reader = [IO.StreamReader]::new($File, $encoding, $true)
+    try {
+      $was = $reader.ReadToEnd()
+      $encoding = $reader.CurrentEncoding
+    } finally { $reader.Dispose() }
+    if ([string]::Equals($was, $Text, [StringComparison]::Ordinal)) { return }
+    if ($Json -and $was.Trim()) { $before = Get-StillwaterJsonKind $was }
+    if ([IO.FileInfo]::new($File).IsReadOnly) { throw "Cannot write read-only file $File." }
   }
-  $was = [System.IO.File]::ReadAllText($File)
-  if ($was -ceq $Text) { return }
-  $before = if ($Json -and $was.Trim()) { Get-StillwaterJsonKind $was }
-  if ($Json -and $was.Trim() -and -not $before) { throw "$File is not valid JSON, so Stillwater left it alone." }
-  $bytes = [System.IO.File]::ReadAllBytes($File)
-  Backup-StillwaterFile $File
-  [System.IO.File]::WriteAllText($File, $Text)
   if ($Json) {
-    $after = Get-StillwaterJsonKind ([System.IO.File]::ReadAllText($File))
-    if (-not $after -or ($before -eq "json" -and $after -ne "json")) {
-      [System.IO.File]::WriteAllBytes($File, $bytes)
-      throw "$File did not parse after the change, so Stillwater put your version back."
+    $after = Get-StillwaterJsonKind $Text
+    if (-not $before -or -not $after -or ($before -eq "json" -and $after -ne "json")) {
+      throw "$File is not valid JSON before or after the change, so Stillwater left it alone."
     }
   }
+  if ($exists) { Backup-StillwaterFile $File }
+  else { [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($File)) | Out-Null }
+  $tmp = "$File.tmp.$([guid]::NewGuid().ToString('N'))"
+  try {
+    if ($exists -and -not $IsWindows) {
+      & /bin/cp -p $File $tmp
+      if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $File -Force).UnixStat.UserId -ne (Get-Item -LiteralPath $tmp -Force).UnixStat.UserId) {
+        throw "Cannot preserve ownership of $File."
+      }
+    }
+    [IO.File]::WriteAllText($tmp, $Text, $encoding)
+    if ($exists -and $IsWindows) { [IO.File]::Replace($tmp, $File, [System.Management.Automation.Language.NullString]::Value) }
+    else { [IO.File]::Move($tmp, $File, $exists) }
+  } finally { [IO.File]::Delete($tmp) }
+}
+
+function Add-StillwaterLine([string]$File, [string]$Line, [string]$Pattern) {
+  $text = if (Test-Path -LiteralPath $File) { [IO.File]::ReadAllText($File) } else { "" }
+  if ($text -cmatch $Pattern) { return }
+  $eol = Get-StillwaterEol $text
+  if ($text -and -not $text.EndsWith("`n")) { $text += "$eol$Line" }
+  else { $text += "$Line$eol" }
+  Set-StillwaterConfig $File $text
 }
 
 # Replaces a whole config with ours.
 function Copy-StillwaterConfig([string]$Src, [string]$Dest) {
   if ($env:STILLWATER_DRY_RUN -eq "1" -or (Test-StillwaterSamePath $Src $Dest)) { return }
-  if (Test-Path -LiteralPath $Dest -PathType Leaf) {
-    Set-StillwaterConfig $Dest ([System.IO.File]::ReadAllText($Src))
-  } else {
-    Copy-StillwaterFile $Src $Dest
-  }
+  Set-StillwaterConfig $Dest ([IO.File]::ReadAllText($Src))
 }
 
 # Sets a top-level key in a JSON or JSONC file and leaves every other byte alone. Value is JSON.
@@ -306,27 +348,14 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
   New-Item -ItemType Directory -Force -Path $root | Out-Null
   if (Test-Path -LiteralPath $obsoletePath) {
     $obsoleteRaw = [string](Get-Content -Raw -LiteralPath $obsoletePath)
-    $obsolete = $obsoleteRaw | ConvertFrom-Json
-    $map = @{}
-    $obsolete.PSObject.Properties | ForEach-Object {
-      if ($_.Name -notlike "kayzel.stillwater-theme*") { $map[$_.Name] = $_.Value }
-    }
-    $obsoleteJson = if ($map.Count -eq 0) { "{}" } else { $map | ConvertTo-Json -Compress }
-    if ($map.Count -lt @($obsolete.PSObject.Properties).Count) { Set-StillwaterConfig $obsoletePath ($obsoleteJson + (Get-StillwaterEol $obsoleteRaw)) -Json }
+    $ours = '"kayzel\.stillwater-theme-[^"]+"\s*:\s*true'
+    $obsoleteJson = $obsoleteRaw -creplace ",\s*$ours", "" -creplace "$ours\s*,?\s*", ""
+    Set-StillwaterConfig $obsoletePath $obsoleteJson -Json
   }
-  $list = @()
-  $raw = ""
-  if (Test-Path -LiteralPath $jsonPath) {
-    $raw = [string](Get-Content -Raw -LiteralPath $jsonPath)
-    if ($raw.Trim() -and -not $raw.TrimStart().StartsWith("[")) { throw "$jsonPath is not a JSON list, so Stillwater left it alone." }
-    $parsed = $raw | ConvertFrom-Json
-    if ($parsed) { $list = @($parsed) }
-  }
+  $raw = if (Test-Path -LiteralPath $jsonPath) { [IO.File]::ReadAllText($jsonPath) } else { "" }
+  if (-not $raw.Trim()) { $raw = "[]`n" }
+  if (-not $raw.TrimStart().StartsWith("[")) { throw "$jsonPath is not a JSON list, so Stillwater left it alone." }
   $path = ConvertTo-StillwaterVsCodePath ((Resolve-Path -LiteralPath $Dest).Path)
-  # Already registered. Only the install time would change.
-  $mine = @($list | Where-Object { $_.identifier.id -eq $id })
-  if ($mine.Count -eq 1 -and $mine[0].version -eq $version -and $mine[0].location.path -eq $path) { return }
-  $list = @($list | Where-Object { $_.identifier.id -ne $id })
   $entry = [pscustomobject]@{
     identifier = [pscustomobject]@{ id = $id }
     version = $version
@@ -344,13 +373,35 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
       hasPreReleaseVersion = $false
     }
   }
-  $list += $entry
-  $payload = @($list)
-  $text = ConvertTo-Json -Depth 8 -Compress $payload
-  if ($payload.Count -eq 1 -and $text -notmatch '^\s*\[') {
-    $text = "[$text]"
-  }
-  Set-StillwaterConfig $jsonPath ($text + (Get-StillwaterEol $raw)) -Json
+  # Re-serializing the whole registry truncates other extensions' deeply nested metadata.
+  $items = [Collections.Generic.List[string]]::new()
+  $document = [Text.Json.JsonDocument]::Parse($raw)
+  try {
+    $offset = $raw.IndexOf("[") + 1
+    $prefix = $raw.Substring(0, $offset)
+    $mine = 0
+    $current = $false
+    foreach ($item in $document.RootElement.EnumerateArray()) {
+      $text = $item.GetRawText()
+      $at = $raw.IndexOf($text, $offset, [StringComparison]::Ordinal)
+      $space = $raw.Substring($offset, $at - $offset).Replace(",", "")
+      $offset = $at + $text.Length
+      [Text.Json.JsonElement]$identifier = [Text.Json.JsonElement]::new()
+      [Text.Json.JsonElement]$key = [Text.Json.JsonElement]::new()
+      if ($item.ValueKind -eq "Object" -and $item.TryGetProperty("identifier", [ref]$identifier) -and
+          $identifier.ValueKind -eq "Object" -and $identifier.TryGetProperty("id", [ref]$key) -and $key.ToString() -ceq $id) {
+        $mine++
+        $old = $text | ConvertFrom-Json
+        $current = $old.version -eq $version -and $old.location.path -ceq $path
+      } else {
+        $items.Add($space + $text)
+      }
+    }
+    if ($mine -eq 1 -and $current) { return }
+    $items.Add(($entry | ConvertTo-Json -Depth 8 -Compress))
+    $new = $prefix + ($items -join ",") + $raw.Substring($offset)
+  } finally { $document.Dispose() }
+  Set-StillwaterConfig $jsonPath $new -Json
 }
 
 function Invoke-StillwaterCmd([string[]]$Cmd) {

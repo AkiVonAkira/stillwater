@@ -42,13 +42,7 @@ function Set-GhosttyTheme {
   # Ryoku's config includes its matugen palette, then user.conf last, so the theme goes in user.conf.
   if ($raw -match '(?m)^config-file\s*=\s*\?user\.conf[ \t]*\r?$') {
     $user = Join-Path (Get-GhosttyDir) "user.conf"
-    $text = if (Test-Path -LiteralPath $user -PathType Leaf) { [System.IO.File]::ReadAllText($user) } else { "" }
-    if ($text -notmatch '(?m)^config-file\s*=\s*themes/Stillwater[ \t]*\r?$') {
-      # A last line without a newline would swallow the include.
-      $eol = Get-StillwaterEol $text
-      $lead = if ($text -and -not $text.EndsWith("`n")) { $eol } else { "" }
-      Set-StillwaterConfig $user "$text${lead}config-file = themes/Stillwater$eol"
-    }
+    Add-StillwaterLine $user "config-file = themes/Stillwater" "(?m)^[ \t]*config-file[ \t]*=[ \t]*themes/Stillwater[ \t]*\r?$"
     return
   }
   if ($raw -match '(?m)^theme\s*=') {
@@ -68,6 +62,8 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-GhosttyDest
+    $dir = Get-GhosttyDir
+    Assert-StillwaterReadable @((Join-Path $dir "config"), (Join-Path $dir "user.conf"))
     Copy-StillwaterFile $Src $dest
     Set-GhosttyTheme
     Write-Output $dest

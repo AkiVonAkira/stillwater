@@ -47,6 +47,7 @@ switch ($Action) {
   "install" {
     $themeDest = Get-StarshipThemeDest
     $profileDest = Get-StarshipProfileDest
+    Assert-StillwaterReadable @($themeDest, $profileDest)
     Copy-StillwaterConfig $ThemeSrc $themeDest
     Copy-StillwaterConfig $ProfileSrc $profileDest
     Write-Output $themeDest

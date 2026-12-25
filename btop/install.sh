@@ -71,6 +71,7 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
+    stillwater_check_config "${dest%/*/*}/btop.conf"
     stillwater_copy_file "$SRC" "$dest"
     set_theme "$(config_dir)"
     printf '%s\n' "$dest"

@@ -69,6 +69,7 @@ switch ($Action) {
   "install" {
     $dir = Get-SpotifastConfigDir
     $dest = Join-Path $dir "themes\stillwater.json"
+    Assert-StillwaterReadable (Join-Path $dir "settings.json")
     Copy-StillwaterFile $Src $dest
     Set-StillwaterJson (Join-Path $dir "settings.json") "custom_theme" '"stillwater.json"'
     if (Test-StillwaterCommand "spotifast") {

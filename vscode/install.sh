@@ -144,11 +144,13 @@ case "$ACTION" in
     id="${1:-}"
     owns "$id"
     dest="$(ext_dir "$id")"
+    settings="$(settings_path "$id")"
+    stillwater_check_config "$settings" "${dest%/*}/extensions.json" "${dest%/*}/.obsolete"
     stillwater_retire_vscode_extensions "$(dirname "$dest")" "$(basename "$dest")"
     stillwater_copy_file "$SRC/package.json" "$dest/package.json"
     stillwater_copy_tree "$SRC/themes" "$dest/themes"
     stillwater_register_vscode_extension "$dest"
-    stillwater_json_set "$(settings_path "$id")" workbench.colorTheme '"Stillwater"'
+    stillwater_json_set "$settings" workbench.colorTheme '"Stillwater"'
     printf '%s\n' "$dest"
     ;;
   *)
