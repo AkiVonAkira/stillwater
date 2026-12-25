@@ -2,6 +2,8 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Installer = Join-Path $Root "install.ps1"
+& (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot "test_adapters.ps1")
+if ($LASTEXITCODE -ne 0) { exit 1 }
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ("stillwater-test-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $Tmp | Out-Null
 $env:STILLWATER_HOME = $Tmp

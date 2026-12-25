@@ -3,6 +3,7 @@
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+"${BASH:-bash}" "$ROOT/tests/test_adapters.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 BASH_EXE="${BASH:-bash}"
