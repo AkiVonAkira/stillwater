@@ -98,7 +98,7 @@ try {
       continue
     }
     if (-not $was.ContainsKey($path)) { continue }
-    $changed = $was[$path] -and $was[$path] -cne [IO.File]::ReadAllText($path)
+    $changed = $was[$path] -cne [IO.File]::ReadAllText($path)
     $copy = Test-Path -LiteralPath "$path.bak"
     if ($copy -and -not $changed) { Fail "$path did not change, but has a copy" }
     if ($changed -and (-not $copy -or [IO.File]::ReadAllText("$path.bak") -cne $was[$path])) { Fail "$path changed without a copy of the original beside it" }
@@ -160,16 +160,17 @@ try {
   if ($r.Code -ne 0) { Fail "reinstalling over a changed theme exited $($r.Code): $($r.Out)" }
   Assert-Has "$roaming/Code/User/settings.json" '"Stillwater"'
   Assert-Has "$roaming/Code/User/settings.json.bak" '"Old"'
+  Assert-Has "$roaming/Code/User/settings.json.bak.1" '"Third"'
 
-  # A change that breaks the JSON is undone.
+  # Invalid changes must never reach the live file.
   & {
     . (Join-Path $Root "install/lib.ps1")
     foreach ($bad in '{"a": 1', '{"a": 1,}') {
       Put "restore/settings.json" '{"a": 1}'
       $why = ""
       try { Set-StillwaterConfig (Join-Path $H "restore/settings.json") $bad -Json } catch { $why = [string]$_ }
-      if ($why -notmatch "put your version back") { Fail "an undone change to $bad should say so: $why" }
-      if ((Read-File "restore/settings.json") -cne '{"a": 1}') { Fail "a change to $bad should be undone" }
+      if ($why -notmatch "left it alone") { Fail "a rejected change to $bad should say so: $why" }
+      if ((Read-File "restore/settings.json") -cne '{"a": 1}') { Fail "a change to $bad should be rejected" }
     }
   }
 
@@ -220,6 +221,7 @@ try {
   if ($r.Code -ne 0) { Fail "a linked extension should install: $($r.Out)" }
   if (-not (Test-Path (Join-Path $repo "vscode/themes/stillwater-color-theme.json"))) { Fail "installing over a link deleted the checkout's theme" }
 
+  & (Join-Path $PSScriptRoot "config.ps1")
   Write-Host "ok"
 } finally {
   Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
