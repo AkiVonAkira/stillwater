@@ -10,7 +10,10 @@
     "version:check": "tsx version.ts --check",
     "update-classes": "tsx update-classes.ts",
     "showcase": "playwright install chromium && tsx showcase/render.ts",
-    "build:check": "tsx build.ts --check",
+    "build:check": "tsx build.ts --check && npm run colors:check",
+    "colors:check": "tsx colors.ts",
+    "colors:contrast": "tsx colors.ts --contrast",
+    "test": "npm run typecheck && npm run build:check && npm run version:check && bash tests/test_install.sh",
     "t3:apply": "tsx t3/apply.ts",
     "t3:capture": "tsx t3/capture.ts",
     "t3:bench": "tsx t3/capture.ts --bench"

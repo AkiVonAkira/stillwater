@@ -14,7 +14,7 @@ A personal color theme. `palette.json` holds the colors, each app folder is an a
 
 ## Done means
 
-1. `npm run build`, `npm run version:check`, `bash tests/test_install.sh`, and `pwsh tests/test_install.ps1` pass, and the PR's CI is green. CI runs the bash tests on Ubuntu with `LANG=C.UTF-8`. Git Bash on Windows differs (fork limits, path assertions, no `python3`, byte-counted keymap widths), so a Git Bash pass is not done. Docker `node:22` with `-e LANG=C.UTF-8` matches CI.
+1. `npm run build`, `npm test`, and `pwsh tests/test_install.ps1` pass, and the PR's CI is green. CI runs the bash tests on Ubuntu with `LANG=C.UTF-8`. Git Bash on Windows differs (fork limits, path assertions, no `python3`, byte-counted keymap widths), so a Git Bash pass is not done. Docker `node:22` with `-e LANG=C.UTF-8` matches CI.
 2. You looked at the themed app yourself. Take the screenshot and check the change and the elements around it. A fix that breaks its neighbor is the common failure: re-adding a Spotify panel broke the full-height album art. The owner should not be the one sending the screenshot.
 3. No text is clipped.
 4. An adapter that can carry a version takes it from `palette.json`, shows it in `--list`, and has a line in `STAMPS` in `version.ts`.

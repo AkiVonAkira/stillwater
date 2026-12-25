@@ -16,12 +16,14 @@ The owner may push small fixes straight to `main`. A new adapter, a new feature,
 ## Checks
 
 ```bash
-npm run typecheck
 npm run build
-npm run version:check
-bash tests/test_install.sh
+npm test
 pwsh tests/test_install.ps1
 ```
+
+`npm test` runs the type, build, version, color, and bash installer checks. `npm run colors:check` fails when an adapter has a color that is not in `palette.json`. A shade the palette does not name goes in `ADAPTERS` in `colors.ts`, and so does a new adapter. `npm run colors:contrast` lists text under 4.5:1.
+
+A new adapter also needs its app folder and a config of the user's own in both `tests/test_adapters` files.
 
 `stillwater.css` must match `palette.json` after `npm run build`.
 
