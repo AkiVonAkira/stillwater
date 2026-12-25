@@ -133,13 +133,16 @@ stillwater_json_set() {
   if ! LC_ALL=C awk -v key="$key" -v value="$value" -v mode="$mode" -v newline="$newline" '
     { text = text $0 "\n" }
     END {
+      # A byte order mark stays where it is.
+      start = substr(text, 1, 3) == "\357\273\277" ? 4 : 1
       n = length(text); depth = 0; open = 0; first = 0; want = 0; from = 0; to = 0
-      for (i = 1; i <= n; i++) {
+      for (i = start; i <= n; i++) {
         c = substr(text, i, 1)
         if (c == " " || c == "\t" || c == "\r" || c == "\n") continue
         two = substr(text, i, 2)
         if (two == "//") { while (i <= n && substr(text, i, 1) != "\n") i++; continue }
         if (two == "/*") { i += 2; while (i <= n && substr(text, i, 2) != "*/") i++; i++; continue }
+        if (!open && c != "{" || want && (c == "}" || c == ",")) exit 1
         if (open && !first) first = c
         if (want && c != ":") {
           if (c == "{" || c == "[") want = 0
@@ -166,7 +169,7 @@ stillwater_json_set() {
         want = 0
       }
       if (from) out = substr(text, 1, from - 1) value substr(text, to + 1)
-      else if (!open) exit 1
+      else if (!open || depth != 0) exit 1
       else if (mode == "add" && !seen) {
         out = substr(text, 1, open) "\n  \"" key "\": " value (first == "}" ? "" : ",")
         rest = substr(text, open + 1)

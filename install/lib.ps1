@@ -133,10 +133,12 @@ function Set-StillwaterJson([string]$File, [string]$Key, [string]$Value, [switch
     if ($depth -ne 1 -or $text -cne "`"$Key`"" -or $i + 2 -ge $tokens.Count -or $tokens[$i + 1].Value -ne ":") { continue }
     $old = $tokens[$i + 2]
     if ($old.Value -in "{", "[") { return }
+    if ($old.Value -in "}", ",") { throw "$File has no value for $Key, so Stillwater left it alone." }
     $new = $raw.Substring(0, $old.Index) + $Value + $raw.Substring($old.Index + $old.Length)
     break
   }
   if ($null -eq $new) {
+    if ($depth -ne 0) { throw "$File is cut short, so Stillwater left it alone." }
     if ($Replace) { return }
     $at = $tokens[0].Index + 1
     $rest = $raw.Substring($at)

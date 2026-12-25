@@ -174,9 +174,11 @@ $(printf '%s\n' "$before" >"$TMP/a"; snapshot | grep -vxFf "$TMP/a")"
   fi
 
   # A config that is not an object is reported, not overwritten.
-  put "$support/Code/User/settings.json" 'oops'
-  if out="$(run "$mode" vscode 2>&1)"; then fail "$mode: a failed install should exit non-zero: $out"; fi
-  has "$support/Code/User/settings.json" 'oops'
+  for bad in 'oops' 'oops {"a": 1}' '{"a": 1' '{"workbench.colorTheme": }'; do
+    put "$support/Code/User/settings.json" '%s' "$bad"
+    if out="$(run "$mode" vscode 2>&1)"; then fail "$mode: settings of $bad should fail the install: $out"; fi
+    [[ "$(cat "$H/$support/Code/User/settings.json")" == "$bad" ]] || fail "$mode: settings of $bad should stay as they are"
+  done
   put .cursor/extensions/extensions.json '{"foo": "bar", "arr": [1, 2]}'
   if out="$(run "$mode" cursor 2>&1)"; then fail "$mode: an extensions.json that is not a list should fail: $out"; fi
   has .cursor/extensions/extensions.json '{"foo": "bar", "arr": [1, 2]}'

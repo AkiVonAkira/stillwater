@@ -124,10 +124,12 @@ try {
   }
 
   # A config that is not an object is reported, not overwritten.
-  Put "$roaming/Code/User/settings.json" 'oops'
-  $r = Invoke-Installer $Installer vscode
-  if ($r.Code -eq 0) { Fail "a failed install should exit non-zero: $($r.Out)" }
-  Assert-Has "$roaming/Code/User/settings.json" 'oops'
+  foreach ($bad in 'oops', 'oops {"a": 1}', '{"a": 1', '{"workbench.colorTheme": }') {
+    Put "$roaming/Code/User/settings.json" $bad
+    $r = Invoke-Installer $Installer vscode
+    if ($r.Code -eq 0) { Fail "settings of $bad should fail the install: $($r.Out)" }
+    if ((Read-File "$roaming/Code/User/settings.json") -cne $bad) { Fail "settings of $bad should stay as they are" }
+  }
   Put ".cursor/extensions/extensions.json" '{"oops": 1}'
   $r = Invoke-Installer $Installer cursor
   if ($r.Code -eq 0) { Fail "an extensions.json that is not a list should fail: $($r.Out)" }
