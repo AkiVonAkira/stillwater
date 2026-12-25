@@ -28,9 +28,13 @@ set_palette() {
     return 0
   fi
   tmp="$(mktemp)"
-  awk -v BINMODE=3 -v cr="$(stillwater_cr "$conf")" '
-    function put(i) { print key[i] " = " val[i] cr; done[i] = 1 }
-    function rest(i) { for (i = 1; i <= 2; i++) if (!done[i]) put(i) }
+  local newline=1
+  if [[ -n "$(tail -c 1 "$conf")" ]]; then newline=0; fi
+  awk -v BINMODE=3 -v cr="$(stillwater_cr "$conf")" -v newline="$newline" '
+    function emit(line) { printf "%s%s", sep, line; sep = "\n" }
+    function rest(i) {
+      for (i = 1; i <= 2; i++) if (!done[i]) emit(key[i] " = " val[i] cr)
+    }
     BEGIN {
       key[1] = "dark_theme_color_palette"; val[1] = "stillwater"
       key[2] = "use_system_accent_color"; val[2] = "false"
@@ -38,14 +42,16 @@ set_palette() {
     }
     global && /^[[:space:]]*\[/ { rest(); global = 0 }
     global {
-      line = $0
-      sub(/\r$/, "", line)
       for (i = 1; i <= 2; i++) {
-        if (!done[i] && line ~ ("^[[:space:]]*#?[[:space:]]*" key[i] "[[:space:]]*=")) { put(i); next }
+        if ($0 ~ ("^[[:space:]]*" key[i] "[[:space:]]*=")) {
+          emit(key[i] " = " val[i] (/\r$/ ? "\r" : ""))
+          done[i] = 1
+          next
+        }
       }
     }
-    { print }
-    END { if (global) rest() }
+    { emit($0) }
+    END { if (global) rest(); if (newline) printf "\n" }
   ' "$conf" >"$tmp"
   stillwater_write_back "$tmp" "$conf"
 }
@@ -65,6 +71,7 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
+    stillwater_check_config "$DIR/config.ini"
     stillwater_copy_file "$SRC" "$dest"
     set_palette
     printf '%s\n' "$dest"

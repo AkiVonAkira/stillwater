@@ -105,7 +105,7 @@ try {
   $lines = [IO.File]::ReadAllLines($rexConf)
   if (@($lines | Where-Object { $_ -eq "dark_theme_color_palette = stillwater" }).Count -ne 1) { Fail "Rex should select Stillwater once: $($lines -join '|')" }
   if ($lines -notcontains "use_system_accent_color = false") { Fail "Rex should turn off the Windows accent" }
-  if ($lines[3] -ne "[server]" -or $lines -notcontains "tailscale_enabled = true") { Fail "Rex should keep its sections and the user's settings: $($lines -join '|')" }
+  if ($lines[5] -ne "[server]" -or $lines -notcontains "tailscale_enabled = true") { Fail "Rex should keep its sections and the user's settings: $($lines -join '|')" }
   [IO.File]::WriteAllText($rexConf, "[server]`ntailscale_enabled = true`n")
   $null = Invoke-Installer rex
   if ([IO.File]::ReadAllLines($rexConf)[0] -ne "dark_theme_color_palette = stillwater") { Fail "Rex should add missing keys before the first section" }

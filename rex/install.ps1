@@ -29,29 +29,21 @@ function Set-RexPalette {
   $want = [ordered]@{ "dark_theme_color_palette" = "stillwater"; "use_system_accent_color" = "false" }
   $raw = [System.IO.File]::ReadAllText($conf)
   $eol = Get-StillwaterEol $raw
-  $lines = [System.Collections.Generic.List[string]]::new([string[]]($raw -split "\r?\n"))
-  $section = $lines.Count
-  for ($i = 0; $i -lt $lines.Count; $i++) {
-    if ($lines[$i] -match '^\s*\[') { $section = $i; break }
-  }
-  # The empty string after the last newline is not a line.
-  if ($section -eq $lines.Count -and $lines[-1] -eq "") { $section-- }
-  $done = @{}
-  for ($i = 0; $i -lt $section; $i++) {
-    foreach ($key in $want.Keys) {
-      if (-not $done[$key] -and $lines[$i] -match "^\s*#?\s*$key\s*=") {
-        $lines[$i] = "$key = $($want[$key])"
-        $done[$key] = $true
-      }
-    }
-  }
+  $section = [regex]::Match($raw, '(?m)^[ \t]*\[')
+  $at = if ($section.Success) { $section.Index } else { $raw.Length }
+  $globalText = $raw.Substring(0, $at)
   foreach ($key in $want.Keys) {
-    if (-not $done[$key]) {
-      $lines.Insert($section, "$key = $($want[$key])")
-      $section++
+    $pattern = "(?m)^[ \t]*$key[ \t]*=[^`r`n]*"
+    $line = "$key = $($want[$key])"
+    if ($globalText -match $pattern) {
+      $globalText = $globalText -replace $pattern, $line
+    } elseif ($globalText -and -not $globalText.EndsWith("`n")) {
+      $globalText += "$eol$line"
+    } else {
+      $globalText += "$line$eol"
     }
   }
-  Set-StillwaterConfig $conf ($lines -join $eol)
+  Set-StillwaterConfig $conf ($globalText + $raw.Substring($at))
 }
 
 switch ($Action) {
@@ -65,6 +57,7 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-RexDest
+    Assert-StillwaterReadable (Join-Path $Dir "config.ini")
     Copy-StillwaterFile $Src $dest
     Set-RexPalette
     Write-Output $dest

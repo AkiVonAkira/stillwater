@@ -35,7 +35,7 @@ printf '%s\n' "$out" | grep -q 'Installed Rex.' || fail "should install Rex"
 grep -q "#5aa8b4" "$rex/palettes/stillwater.ini" || fail "Rex palette should map Stillwater accent"
 [[ "$(grep -c '^dark_theme_color_palette = stillwater$' "$rex/config.ini")" == 1 ]] || fail "Rex should select Stillwater once"
 grep -q '^use_system_accent_color = false$' "$rex/config.ini" || fail "Rex should turn off the Windows accent"
-[[ "$(sed -n '4p' "$rex/config.ini")" == '[server]' ]] || fail "Rex keys should stay in the global section"
+[[ "$(sed -n '6p' "$rex/config.ini")" == '[server]' ]] || fail "Rex keys should stay in the global section"
 grep -q '^tailscale_enabled = true$' "$rex/config.ini" || fail "Rex should keep the user's settings"
 printf '%s\n' '[server]' 'tailscale_enabled = true' >"$rex/config.ini"
 "$BASH_EXE" "$ROOT/install.sh" rex >/dev/null
