@@ -71,6 +71,18 @@ function Start-StillwaterStatus {
   if ($script:StatusJob -or $null -ne $script:StatusRows) { return }
   $scripts = @(Get-AdapterScripts)
   $script:StatusTotal = $scripts.Count
+  if ($PSVersionTable.PSVersion.Major -lt 7) {
+    $rows = foreach ($script in $scripts) {
+      foreach ($row in @(& $script -Action status 2>$null)) {
+        if ($row) {
+          $script:StatusOwners[([string]$row).Split("|")[0]] = $script
+          [string]$row
+        }
+      }
+    }
+    $script:StatusRows = @(Sort-StillwaterStatus @($rows))
+    return
+  }
   $script:StatusJob = $scripts | ForEach-Object -AsJob -ThrottleLimit ([Math]::Max(2, [Environment]::ProcessorCount)) -Parallel {
     [pscustomobject]@{ Script = $_; Rows = @(& $_ -Action status 2>$null) }
   }
@@ -99,6 +111,7 @@ function Read-StillwaterStatus {
 function Import-StillwaterStatus([switch]$Progress) {
   if ($null -ne $script:StatusRows) { return }
   Start-StillwaterStatus
+  if ($null -ne $script:StatusRows) { return }
   if ($Progress) { Show-StillwaterLoading $script:StatusJob $script:StatusTotal }
   $null = Wait-Job $script:StatusJob
   $script:StatusRows = @((Read-StillwaterStatus).Rows)
@@ -174,7 +187,7 @@ if ($Only) {
     $known[$item.Id] = $item
   }
   foreach ($want in $Only) {
-    $id, $base = $want.Split(":", 2)
+    $id, $base = $want -split ":", 2
     if (-not $known.ContainsKey($id)) {
       Stop-StillwaterIdCheck "Unknown adapter: $id"
     }

@@ -92,8 +92,7 @@ function Test-StillwaterSamePath([string]$Src, [string]$Dest) {
     $at = [System.IO.Path]::GetPathRoot($full)
     foreach ($part in $full.Substring($at.Length).Split([char[]]"\/", [StringSplitOptions]::RemoveEmptyEntries)) {
       $at = Join-Path $at $part
-      $link = (Get-Item -LiteralPath $at -Force).ResolveLinkTarget($true)
-      if ($link) { $at = $link.FullName }
+      $at = Get-StillwaterTarget $at
     }
     $at
   }
@@ -134,9 +133,14 @@ function Assert-StillwaterReadable([string[]]$Files) {
 }
 
 function Get-StillwaterTarget([string]$File) {
-  $link = [IO.File]::ResolveLinkTarget($File, $true)
-  if ($link) { return $link.FullName }
-  return $File
+  for ($hop = 0; $hop -lt 40; $hop++) {
+    $item = Get-Item -LiteralPath $File -Force -ErrorAction Stop
+    if ($item.LinkType -notin "SymbolicLink", "Junction") { return $File }
+    $target = [string](@($item.Target)[0])
+    if (-not $target) { throw "Cannot resolve link $File." }
+    $File = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($File), $target))
+  }
+  throw "Too many links resolving $File."
 }
 
 function Backup-StillwaterFile([string]$File) {
@@ -151,7 +155,7 @@ function Backup-StillwaterFile([string]$File) {
     $copy = "$File.bak.$i"
   }
   if ($last -and -not $last.LinkType -and -not $last.PSIsContainer -and
-      [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($File), [IO.File]::ReadAllBytes($last.FullName))) { return }
+      [Collections.StructuralComparisons]::StructuralEqualityComparer.Equals([IO.File]::ReadAllBytes($File), [IO.File]::ReadAllBytes($last.FullName))) { return }
   $tmp = "$File.bak.$([guid]::NewGuid().ToString('N'))"
   try {
     [IO.File]::Copy($File, $tmp)
@@ -162,17 +166,23 @@ function Backup-StillwaterFile([string]$File) {
 
 # Prints json, jsonc (comments or trailing commas), or nothing when the text does not parse.
 function Get-StillwaterJsonKind([string]$Text) {
-  foreach ($kind in "json", "jsonc") {
-    $options = [System.Text.Json.JsonDocumentOptions]::new()
-    if ($kind -eq "jsonc") {
-      $options.CommentHandling = [System.Text.Json.JsonCommentHandling]::Skip
-      $options.AllowTrailingCommas = $true
-    }
-    try {
-      [System.Text.Json.JsonDocument]::Parse($Text, $options).Dispose()
-      return $kind
-    } catch { }
-  }
+  # Mask strings before looking for comments or commas inside a JSONC document.
+  $string = '"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"'
+  $comment = '//[^\r\n]*|/\*[\s\S]*?\*/'
+  $tokens = [regex]::Replace($Text, "($string)|$comment", '$1')
+  $kind = if ($tokens.Length -eq $Text.Length) { "json" } else { "jsonc" }
+  if ($kind -eq "jsonc") { $tokens = [regex]::Replace($Text, "($string)|$comment", '$1 ') }
+  $shape = [regex]::Replace($tokens, $string, '""')
+  if ($shape -cmatch '[^ \t\r\n{}\[\]:,"0-9eE+.\-falstrun]') { return "" }
+  $shape = $shape -creplace 'true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?', 'V' -creplace '[ \r\n\t]', ''
+  if ($shape -match ',[}\]]') { $kind = "jsonc" }
+  $value = '(?:""|V)'
+  $pair = '"":' + $value
+  do {
+    $size = $shape.Length
+    $shape = $shape -creplace "\{(?:$pair(?:,$pair)*,?)?\}|\[(?:$value(?:,$value)*,?)?\]", "V"
+  } while ($shape.Length -lt $size)
+  if ($shape -ceq "V" -or $shape -ceq '""') { return $kind }
   return ""
 }
 
@@ -199,19 +209,20 @@ function Set-StillwaterConfig([string]$File, [string]$Text, [switch]$Json) {
       throw "$File is not valid JSON before or after the change, so Stillwater left it alone."
     }
   }
-  if ($exists) { Backup-StillwaterFile $File }
-  else { [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($File)) | Out-Null }
+  if (-not $exists) { [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($File)) | Out-Null }
   $tmp = "$File.tmp.$([guid]::NewGuid().ToString('N'))"
   try {
-    if ($exists -and -not $IsWindows) {
+    if ($exists -and (Get-StillwaterPlatform) -ne "windows") {
       & /bin/cp -p $File $tmp
       if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $File -Force).UnixStat.UserId -ne (Get-Item -LiteralPath $tmp -Force).UnixStat.UserId) {
         throw "Cannot preserve ownership of $File."
       }
     }
     [IO.File]::WriteAllText($tmp, $Text, $encoding)
-    if ($exists -and $IsWindows) { [IO.File]::Replace($tmp, $File, [System.Management.Automation.Language.NullString]::Value) }
-    else { [IO.File]::Move($tmp, $File, $exists) }
+    if ($exists) {
+      Backup-StillwaterFile $File
+      [IO.File]::Replace($tmp, $File, [System.Management.Automation.Language.NullString]::Value)
+    } else { [IO.File]::Move($tmp, $File) }
   } finally { [IO.File]::Delete($tmp) }
 }
 
@@ -375,32 +386,34 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
   }
   # Re-serializing the whole registry truncates other extensions' deeply nested metadata.
   $items = [Collections.Generic.List[string]]::new()
-  $document = [Text.Json.JsonDocument]::Parse($raw)
-  try {
-    $offset = $raw.IndexOf("[") + 1
-    $prefix = $raw.Substring(0, $offset)
-    $mine = 0
-    $current = $false
-    foreach ($item in $document.RootElement.EnumerateArray()) {
-      $text = $item.GetRawText()
-      $at = $raw.IndexOf($text, $offset, [StringComparison]::Ordinal)
+  $offset = $raw.IndexOf("[") + 1
+  $prefix = $raw.Substring(0, $offset)
+  $mine = $depth = 0
+  $current = $false
+  foreach ($token in [regex]::Matches($raw, '"(?:\\.|[^"\\])*"|[{}]')) {
+    if ($token.Value -eq "{") {
+      if ($depth -eq 0) { $at = $token.Index }
+      $depth++
+    } elseif ($token.Value -eq "}") {
+      $depth--
+      if ($depth -ne 0) { continue }
       $space = $raw.Substring($offset, $at - $offset).Replace(",", "")
-      $offset = $at + $text.Length
-      [Text.Json.JsonElement]$identifier = [Text.Json.JsonElement]::new()
-      [Text.Json.JsonElement]$key = [Text.Json.JsonElement]::new()
-      if ($item.ValueKind -eq "Object" -and $item.TryGetProperty("identifier", [ref]$identifier) -and
-          $identifier.ValueKind -eq "Object" -and $identifier.TryGetProperty("id", [ref]$key) -and $key.ToString() -ceq $id) {
+      if ($space.Trim()) { throw "Invalid extension entry in $jsonPath." }
+      $offset = $token.Index + 1
+      $text = $raw.Substring($at, $offset - $at)
+      $old = $text | ConvertFrom-Json -ErrorAction Stop
+      if ($old.identifier.id -ceq $id) {
         $mine++
-        $old = $text | ConvertFrom-Json
         $current = $old.version -eq $version -and $old.location.path -ceq $path
       } else {
         $items.Add($space + $text)
       }
     }
-    if ($mine -eq 1 -and $current) { return }
-    $items.Add(($entry | ConvertTo-Json -Depth 8 -Compress))
-    $new = $prefix + ($items -join ",") + $raw.Substring($offset)
-  } finally { $document.Dispose() }
+  }
+  if ($raw.Substring($offset).Trim() -ne "]") { throw "Invalid extension list in $jsonPath." }
+  if ($mine -eq 1 -and $current) { return }
+  $items.Add(($entry | ConvertTo-Json -Depth 8 -Compress))
+  $new = $prefix + ($items -join ",") + $raw.Substring($offset)
   Set-StillwaterConfig $jsonPath $new -Json
 }
 
