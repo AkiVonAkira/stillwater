@@ -354,6 +354,9 @@ for (const [folder, { files, extra = [], pairs }] of Object.entries(ADAPTERS)) {
   }
   for (const hex of extra) if (hex !== "*" && !seen.has(hex)) problems.push(`${folder} no longer uses ${hex}. Remove it from colors.ts`);
 
+  // T3's metadata repeats canvas and accent above the roles the app paints with. Blank it, so lines keep their numbers.
+  if (folder === "t3") texts[0][1] = texts[0][1].replace(/^[\s\S]*?(?="colors": \{)/, (above) => above.replace(/[^\n]/g, ""));
+
   // Discord bases are separate themes. The files of any other adapter are read as one.
   for (const group of folder === "vencord" ? texts.map((t) => [t]) : [texts]) {
     for (const [inkKey, surfaceKey, inkName, surfaceName] of group[0][0].includes("oldcord") ? oldcord : pairs) {
