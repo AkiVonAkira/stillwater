@@ -23,7 +23,7 @@ pwsh tests/test_install.ps1
 
 `npm test` runs the type, build, version, color, and bash installer checks. `npm run colors:check` fails when an adapter has a color that is not in `palette.json`. A shade the palette does not name goes in `ADAPTERS` in `colors.ts`, and so does a new adapter. `npm run colors:contrast` lists text under 4.5:1.
 
-A new adapter also needs its app folder and a config of the user's own in both `tests/test_adapters` files.
+A new adapter also needs its app folder and a config of the user's own in both `tests/test_adapters` files. The bash tests take that folder from `app_dir` in `tests/lib.sh`. `bash tests/test_install.sh terminals` runs one part.
 
 `stillwater.css` must match `palette.json` after `npm run build`.
 
