@@ -73,7 +73,7 @@ set_theme() {
   if grep -q '^theme[[:space:]]*=' "$conf"; then
     tmp="$(mktemp)"
     sed 's/^theme[[:space:]]*=.*/theme = Stillwater/' "$conf" >"$tmp"
-    mv "$tmp" "$conf"
+    stillwater_write_back "$tmp" "$conf"
   fi
 }
 

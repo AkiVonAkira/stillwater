@@ -47,7 +47,7 @@ set_palette() {
     { print }
     END { if (global) rest() }
   ' "$conf" >"$tmp"
-  mv "$tmp" "$conf"
+  stillwater_write_back "$tmp" "$conf"
 }
 
 case "$ACTION" in

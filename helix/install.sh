@@ -69,7 +69,7 @@ case "$ACTION" in
         printf '%s\n' 'theme = "stillwater"' >"$tmp"
         cat "$config" >>"$tmp"
       fi
-      mv "$tmp" "$config"
+      stillwater_write_back "$tmp" "$config"
     fi
     printf '%s\n' "$dest"
     ;;

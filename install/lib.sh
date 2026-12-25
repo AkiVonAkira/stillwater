@@ -76,6 +76,17 @@ stillwater_any_dir() {
   return 1
 }
 
+# Writes a changed config back into the user's own file, so a symlinked dotfile stays a link and
+# the file keeps its mode.
+stillwater_write_back() {
+  local tmp="$1"
+  local dest="$2"
+  if ! cmp -s "$tmp" "$dest"; then
+    cat "$tmp" >"$dest"
+  fi
+  rm -f "$tmp"
+}
+
 stillwater_copy_tree() {
   local src="$1"
   local dest="$2"

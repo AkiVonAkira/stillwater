@@ -75,14 +75,14 @@ function Copy-StillwaterTree([string]$Src, [string]$Dest) {
   $parent = Split-Path -Parent $Dest
   New-Item -ItemType Directory -Force -Path $parent | Out-Null
   if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Recurse -Force }
-  Copy-Item -Recurse -Force $Src $Dest
+  Copy-Item -Recurse -Force -LiteralPath $Src -Destination $Dest
 }
 
 function Copy-StillwaterFile([string]$Src, [string]$Dest) {
   if ($env:STILLWATER_DRY_RUN -eq "1") { return }
   $parent = Split-Path -Parent $Dest
   New-Item -ItemType Directory -Force -Path $parent | Out-Null
-  Copy-Item -Force $Src $Dest
+  Copy-Item -Force -LiteralPath $Src -Destination $Dest
 }
 
 function Get-StillwaterPalette {
