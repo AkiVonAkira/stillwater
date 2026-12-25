@@ -30,3 +30,17 @@ list="$("$BASH_EXE" "$ROOT/install.sh" --list spicetify)"
 printf '%s\n' "$list" | grep -E -q 'Spicetify[[:space:]]+found[[:space:]]+update[[:space:]]+[^[:space:]]*.*dribbblish' || fail "an unstamped install is the old Dribbblish theme"
 "$BASH_EXE" "$ROOT/install.sh" spicetify >/dev/null
 grep -q '@base dribbblish' "$dest/user.css" || fail "updating an unstamped install should stamp Dribbblish"
+
+mkdir -p "$TMP/bin"
+export PATH="$TMP/bin:$PATH"
+printf 'current_theme = stillwater\ninject_css = 0\n' >"$spicetify/config-xpui.ini"
+cat >"$TMP/bin/spicetify" <<'STUB'
+#!/usr/bin/env bash
+if [[ "$1" == -c ]]; then echo "$STILLWATER_CONFIG"; fi
+if [[ "$2" == inject_css ]]; then printf 'inject_css = 1\n' >"$STILLWATER_CONFIG"; fi
+STUB
+chmod +x "$TMP/bin/spicetify"
+export STILLWATER_CONFIG="$spicetify/config-xpui.ini"
+"$BASH_EXE" "$ROOT/install.sh" spicetify >/dev/null
+grep -qx 'inject_css = 0' "$STILLWATER_CONFIG.bak" || fail "Spicetify lost the previous CSS setting"
+grep -qx 'inject_css = 1' "$STILLWATER_CONFIG" || fail "Spicetify did not apply the CSS setting"
