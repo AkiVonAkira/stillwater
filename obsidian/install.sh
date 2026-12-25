@@ -19,19 +19,16 @@ config_jsons() {
     "$APPDATA/obsidian/obsidian.json"
 }
 
-config_dirs() {
-  printf '%s\n' \
-    "$XDG_CONFIG_HOME/obsidian" \
-    "$STILLWATER_SUPPORT/obsidian" \
-    "$APPDATA/obsidian"
-}
-
+# The vaults Obsidian knows that still exist. The theme goes inside each vault.
 vault_paths() {
   local file
   while IFS= read -r file; do
     if [[ -f "$file" ]]; then
-      grep -oE '"path"[[:space:]]*:[[:space:]]*"[^"]+"' "$file" 2>/dev/null \
-        | sed 's/.*"path"[[:space:]]*:[[:space:]]*"//;s/"$//'
+      { grep -oE '"path"[[:space:]]*:[[:space:]]*"[^"]+"' "$file" || true; } \
+        | sed 's/.*"path"[[:space:]]*:[[:space:]]*"//;s/"$//' \
+        | while IFS= read -r vault; do
+          if [[ -d "$vault" ]]; then printf '%s\n' "$vault"; fi
+        done
     fi
   done < <(config_jsons)
 }
@@ -41,16 +38,7 @@ theme_dest_for() {
 }
 
 found() {
-  local dir
-  if stillwater_any_cmd obsidian; then
-    return 0
-  fi
-  while IFS= read -r dir; do
-    if [[ -d "$dir" ]]; then
-      return 0
-    fi
-  done < <(config_dirs)
-  return 1
+  [[ -n "$(vault_paths)" ]]
 }
 
 first_dest() {

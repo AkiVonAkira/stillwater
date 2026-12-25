@@ -21,20 +21,15 @@ function Get-ObsidianConfigJsons {
   )
 }
 
-function Get-ObsidianConfigDirs {
-  @(
-    (Join-Path $env:XDG_CONFIG_HOME "obsidian"),
-    (Join-Path $env:APPDATA "obsidian")
-  )
-}
-
+# The vaults Obsidian knows that still exist. The theme goes inside each vault.
 function Get-ObsidianVaults {
   foreach ($file in Get-ObsidianConfigJsons) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
     try {
       $json = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
       if ($json.vaults) {
-        $json.vaults.PSObject.Properties | ForEach-Object { [string]$_.Value.path }
+        $json.vaults.PSObject.Properties | ForEach-Object { [string]$_.Value.path } |
+          Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
       }
     } catch { }
   }
@@ -45,8 +40,7 @@ function Get-ObsidianThemeDest([string]$Vault) {
 }
 
 function Test-ObsidianFound {
-  if (Test-StillwaterCommand "obsidian") { return $true }
-  return Test-StillwaterAnyDir (Get-ObsidianConfigDirs)
+  return @(Get-ObsidianVaults).Count -gt 0
 }
 
 function Get-ObsidianFirstDest {
