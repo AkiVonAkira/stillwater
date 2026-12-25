@@ -259,28 +259,14 @@ stillwater_retire_vscode_extensions() {
   done
 }
 
+# Writes the extension into extensions.json beside the ones already there, and clears it from .obsolete.
 stillwater_register_vscode_extension() {
   local dest="$1"
-  local version
-  version="$(stillwater_version)"
   local id="kayzel.stillwater-theme"
-  local script="${STILLWATER_ROOT}/install/vscode-ext.cjs"
+  local folder root json obsolete tmp path entry
   if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
     return 0
   fi
-  mkdir -p "$(dirname "$dest")"
-  if stillwater_has_cmd node && [[ -f "$script" ]]; then
-    node "$script" register "$dest" "$id" "$version"
-    return
-  fi
-  stillwater_register_vscode_extension_bash "$dest" "$id" "$version"
-}
-
-stillwater_register_vscode_extension_bash() {
-  local dest="$1"
-  local id="$2"
-  local version="$3"
-  local folder root json obsolete tmp path
   folder="$(basename "$dest")"
   root="$(dirname "$dest")"
   json="$root/extensions.json"
@@ -288,33 +274,55 @@ stillwater_register_vscode_extension_bash() {
   mkdir -p "$root"
   if [[ -f "$obsolete" ]]; then
     tmp="$(mktemp)"
-    sed -E 's/"kayzel\.stillwater-theme-[^"]+":true,?//g' "$obsolete" >"$tmp"
-    mv "$tmp" "$obsolete"
+    sed -E -e 's/,[[:space:]]*"kayzel\.stillwater-theme-[^"]+"[[:space:]]*:[[:space:]]*true//g' \
+      -e 's/"kayzel\.stillwater-theme-[^"]+"[[:space:]]*:[[:space:]]*true[[:space:]]*,?//g' "$obsolete" >"$tmp"
+    stillwater_write_back "$tmp" "$obsolete"
   fi
-  path="$dest"
-  path="${path//\\//}"
-  if [[ "$path" =~ ^([A-Za-z]):/(.*)$ ]]; then
+  path="${dest//\\//}"
+  if [[ "$path" =~ ^/?([A-Za-z]):?/(.*)$ && "$(stillwater_platform)" == windows ]]; then
     path="/$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]'):/${BASH_REMATCH[2]}"
-  elif [[ "$path" =~ ^/([A-Za-z])/(.*)$ ]]; then
-    path="/$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]'):/${BASH_REMATCH[2]}"
+  fi
+  entry="$(printf '{"identifier":{"id":"%s"},"version":"%s","location":{"$mid":1,"path":"%s","scheme":"file"},"relativeLocation":"%s","metadata":{"installedTimestamp":%s000,"pinned":true,"source":"vsix","isPreReleaseVersion":false,"hasPreReleaseVersion":false}}' \
+    "$id" "$(stillwater_version)" "$path" "$folder" "$(date +%s)")"
+  if [[ ! -f "$json" ]] || ! grep -q '[^[:space:]]' "$json"; then
+    printf '[%s]\n' "$entry" >"$json"
+    return 0
   fi
   tmp="$(mktemp)"
-  printf '[{"identifier":{"id":"%s"},"version":"%s","location":{"$mid":1,"path":"%s","scheme":"file"},"relativeLocation":"%s","metadata":{"installedTimestamp":%s000,"pinned":true,"source":"vsix","isPreReleaseVersion":false,"hasPreReleaseVersion":false}}]\n' \
-    "$id" "$version" "$path" "$folder" "$(date +%s)" >"$tmp"
-  if [[ ! -f "$json" ]] || grep -q '^[[:space:]]*\[\][[:space:]]*$' "$json"; then
-    mv "$tmp" "$json"
-    return 0
-  fi
-  if grep -q "\"id\":\"$id\"" "$json"; then
+  # Splits the array at its top-level commas and drops the entry that carries our id.
+  if ! LC_ALL=C ENTRY="$entry" ID="$id" awk '
+    function keep() {
+      gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", item)
+      if (item != "" && item !~ ("\"id\"[ \t\r\n]*:[ \t\r\n]*\"" ENVIRON["ID"] "\"")) out = out item ","
+      item = ""
+    }
+    { text = text $0 "\n" }
+    END {
+      n = length(text); depth = 0
+      for (i = 1; i <= n; i++) {
+        c = substr(text, i, 1)
+        if (quoted) {
+          item = item c
+          if (c == "\\") { i++; item = item substr(text, i, 1) }
+          else if (c == "\"") quoted = 0
+          continue
+        }
+        if (c == "\"") quoted = 1
+        if (depth == 0) { if (c == "[") { depth = 1; array = 1 }; continue }
+        if (c == "{" || c == "[") depth++
+        else if (c == "}" || c == "]") { depth--; if (depth == 0) break }
+        if (depth == 1 && c == ",") { keep(); continue }
+        item = item c
+      }
+      if (!array || depth != 0) exit 1
+      keep()
+      print "[" out ENVIRON["ENTRY"] "]"
+    }' "$json" >"$tmp"; then
     rm -f "$tmp"
-    return 0
+    echo "$json is not a JSON list, so Stillwater left it alone." >&2
+    return 1
   fi
-  sed '$s/]$/,/' "$json" | sed '$d' >"${tmp}.head"
-  {
-    cat "${tmp}.head"
-    tail -c +2 "$tmp"
-  } >"$json"
-  rm -f "$tmp" "${tmp}.head"
+  stillwater_write_back "$tmp" "$json"
 }
 
 stillwater_run() {
