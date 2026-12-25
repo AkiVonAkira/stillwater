@@ -41,6 +41,8 @@ stillwater_init_paths() {
     XDG_DATA_HOME="$HOME/.local/share"
     APPDATA="$HOME/AppData/Roaming"
     LOCALAPPDATA="$HOME/AppData/Local"
+    # These name the real app's folders, outside the throwaway home.
+    unset T3CODE_HOME SPICETIFY_CONFIG
   fi
   : "${XDG_CONFIG_HOME:=$HOME/.config}"
   : "${XDG_DATA_HOME:=$HOME/.local/share}"
@@ -343,11 +345,15 @@ stillwater_display_path() {
   printf '%s' "$path"
 }
 
+stillwater_tty_size() {
+  { stty size </dev/tty; } 2>/dev/null || true
+}
+
 # Sets SW_COLS and SW_LINES from the controlling terminal. stty reads the live
 # size; COLUMNS is often stale or missing in a script.
 stillwater_term_size() {
   local size="" rows="" cols=""
-  size="$({ stty size </dev/tty; } 2>/dev/null || true)"
+  size="$(stillwater_tty_size)"
   if [[ "$size" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
     rows="${BASH_REMATCH[1]}"
     cols="${BASH_REMATCH[2]}"

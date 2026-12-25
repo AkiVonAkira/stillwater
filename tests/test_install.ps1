@@ -5,9 +5,9 @@ $Installer = Join-Path $Root "install.ps1"
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ("stillwater-test-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $Tmp | Out-Null
 $env:STILLWATER_HOME = $Tmp
-Remove-Item Env:T3CODE_HOME -ErrorAction SilentlyContinue
 # Apps on this machine's PATH would count as found.
-$env:PATH = "$PSHOME;$env:SystemRoot\System32"
+$env:PATH = if ($IsWindows) { "$PSHOME;$env:SystemRoot\System32" } else { $PSHOME }
+$Os = if ($IsWindows) { "windows" } elseif ($IsMacOS) { "macos" } else { "linux/\S+" }
 
 function Fail([string]$Message) {
   Write-Host "FAIL: $Message"
@@ -36,7 +36,7 @@ try {
 
   $r = Invoke-Installer -List
   if ($r.Code -ne 0) { Fail "-List exited $($r.Code): $($r.Out)" }
-  if ($r.Out -notmatch "Stillwater\s+windows\s+$([regex]::Escape($version))") { Fail "-List should show the OS and version" }
+  if ($r.Out -notmatch "Stillwater\s+$Os\s+$([regex]::Escape($version))") { Fail "-List should show the OS and version" }
   if ($r.Out -notmatch "T3 Code\s+skip") { Fail "an empty home should skip T3 Code" }
 
   New-Item -ItemType Directory -Force -Path (Join-Path $Tmp ".t3"), (Join-Path $Tmp ".cursor") | Out-Null

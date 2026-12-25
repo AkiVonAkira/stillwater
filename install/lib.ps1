@@ -42,6 +42,8 @@ function Initialize-StillwaterPaths {
     $env:XDG_DATA_HOME = Join-Path $env:STILLWATER_HOME ".local/share"
     $env:APPDATA = Join-Path $env:STILLWATER_HOME "AppData/Roaming"
     $env:LOCALAPPDATA = Join-Path $env:STILLWATER_HOME "AppData/Local"
+    # These name the real app's folders, outside the throwaway home.
+    Remove-Item Env:T3CODE_HOME, Env:SPICETIFY_CONFIG -ErrorAction SilentlyContinue
   }
   if (-not $env:HOME) { $env:HOME = $env:USERPROFILE }
   if (-not $env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME = Join-Path $env:HOME ".config" }

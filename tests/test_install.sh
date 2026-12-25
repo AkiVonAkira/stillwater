@@ -6,19 +6,32 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 BASH_EXE="${BASH:-bash}"
 
-NODE_BIN="$(command -v node || true)"
 export STILLWATER_HOME="$TMP"
-# T3 agent shells set T3CODE_HOME, which would point the T3 adapter at the real install.
-unset T3CODE_HOME
-export PATH="$TMP/bin:/usr/bin:/bin"
-if [[ -n "$NODE_BIN" ]]; then
-  export PATH="$(dirname "$NODE_BIN"):$PATH"
-fi
 
 fail() {
   echo "FAIL: $*" >&2
   exit 1
 }
+
+# Row widths count characters, so the checks need a UTF-8 locale.
+if [[ "$(printf '…' | wc -m | tr -d ' ')" != 1 ]]; then
+  utf8="$(locale -a 2>/dev/null | grep -iE '^(C|en_US)\.utf-?8$' | head -n 1 || true)"
+  export LC_ALL="${utf8:-C.UTF-8}"
+fi
+
+# Only the tools the installer needs are on PATH, so an app on this machine is never found or run.
+# Git Bash tools do not start from another folder, and its /usr/bin holds no themed apps.
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) export PATH="/usr/bin:/bin" ;;
+  *)
+    mkdir -p "$TMP/bin"
+    for tool in awk basename bash cat chmod cksum cmp cp cut date dirname env find getconf grep head kill ls mkdir \
+      mktemp mv pgrep printf rm script sed seq sleep sort stty tail tput tr uname wc; do
+      if path="$(type -P "$tool")"; then ln -s "$path" "$TMP/bin/$tool"; fi
+    done
+    export PATH="$TMP/bin"
+    ;;
+esac
 
 export STILLWATER_ROOT="$ROOT"
 # shellcheck source=../install/lib.sh
@@ -26,6 +39,8 @@ source "$ROOT/install/lib.sh"
 # shellcheck source=../install/picker.sh
 source "$ROOT/install/picker.sh"
 stillwater_init_paths
+# The layout checks set COLUMNS and LINES. The size of the terminal running the tests must not win.
+stillwater_tty_size() { :; }
 version="$(stillwater_version)"
 version_re="${version//./\\.}"
 stillwater_picker_parse $'cursor|Cursor|found|none||/tmp/cursor\nvscode|Visual Studio Code|skip|none||\nhelix|Helix|found|current||\nzed|Zed|found|update|modified|/tmp/zed'
