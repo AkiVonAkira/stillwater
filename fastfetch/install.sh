@@ -23,17 +23,6 @@ found() {
   stillwater_any_dir "$XDG_CONFIG_HOME/fastfetch"
 }
 
-# Keep the first config we replace, such as Ryoku's, as config.jsonc.bak.
-backup() {
-  local dest="$1"
-  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || ! -f "$dest" || -e "$dest.bak" ]]; then
-    return 0
-  fi
-  if ! grep -q 'Stillwater fastfetch' "$dest"; then
-    cp -a "$dest" "$dest.bak"
-  fi
-}
-
 case "$ACTION" in
   status)
     app="skip"
@@ -49,7 +38,7 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
-    backup "$dest"
+    stillwater_backup "$dest"
     stillwater_copy_file "$SRC" "$dest"
     printf '%s\n' "$dest"
     ;;

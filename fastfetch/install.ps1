@@ -23,16 +23,6 @@ function Test-FastfetchFound {
   return Test-StillwaterAnyDir @((Join-Path $env:XDG_CONFIG_HOME "fastfetch"))
 }
 
-# Keep the first config we replace as config.jsonc.bak.
-function Backup-FastfetchConfig([string]$Dest) {
-  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
-  if (-not (Test-Path -LiteralPath $Dest -PathType Leaf)) { return }
-  if (Test-Path -LiteralPath "$Dest.bak") { return }
-  if ([System.IO.File]::ReadAllText($Dest) -notmatch 'Stillwater fastfetch') {
-    Copy-Item -LiteralPath $Dest -Destination "$Dest.bak"
-  }
-}
-
 switch ($Action) {
   "status" {
     $app = if (Test-FastfetchFound) { "found" } else { "skip" }
@@ -44,7 +34,7 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-FastfetchDest
-    Backup-FastfetchConfig $dest
+    Backup-StillwaterFile $dest
     Copy-StillwaterFile $Src $dest
     Write-Output $dest
   }

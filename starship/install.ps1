@@ -45,6 +45,8 @@ switch ($Action) {
   "install" {
     $themeDest = Get-StarshipThemeDest
     $profileDest = Get-StarshipProfileDest
+    Backup-StillwaterFile $themeDest
+    Backup-StillwaterFile $profileDest
     Copy-StillwaterFile $ThemeSrc $themeDest
     Copy-StillwaterFile $ProfileSrc $profileDest
     Write-Output $themeDest

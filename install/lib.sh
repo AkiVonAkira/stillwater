@@ -101,6 +101,17 @@ stillwater_append_line() {
   printf '%s\n' "$line" >>"$file"
 }
 
+# Keeps the first config of the user's own that an install replaces, as FILE.bak.
+stillwater_backup() {
+  local file="$1"
+  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 || ! -f "$file" || -e "$file.bak" ]]; then
+    return 0
+  fi
+  if ! head -n 1 "$file" | grep -q 'Stillwater'; then
+    cp -a "$file" "$file.bak"
+  fi
+}
+
 # Sets a top-level key in a JSON or JSONC file and leaves every other byte alone. VALUE is JSON.
 # With `replace`, a file without the key stays as it is. An object or array value is never replaced.
 stillwater_json_set() {

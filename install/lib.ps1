@@ -85,6 +85,15 @@ function Copy-StillwaterFile([string]$Src, [string]$Dest) {
   Copy-Item -Force -LiteralPath $Src -Destination $Dest
 }
 
+# Keeps the first config of the user's own that an install replaces, as FILE.bak.
+function Backup-StillwaterFile([string]$File) {
+  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
+  if (-not (Test-Path -LiteralPath $File -PathType Leaf) -or (Test-Path -LiteralPath "$File.bak")) { return }
+  if ([string](Get-Content -LiteralPath $File -TotalCount 1) -notmatch 'Stillwater') {
+    Copy-Item -LiteralPath $File -Destination "$File.bak"
+  }
+}
+
 # Sets a top-level key in a JSON or JSONC file and leaves every other byte alone. Value is JSON.
 # With -Replace, a file without the key stays as it is. An object or array value is never replaced.
 function Set-StillwaterJson([string]$File, [string]$Key, [string]$Value, [switch]$Replace) {
