@@ -794,6 +794,8 @@ stillwater_print_copy_status() {
     if [[ -z "$dest_show" ]]; then
       dest_show="$path"
     fi
+    # Only an update names the installed version.
+    [[ "$state" == update ]] || break
     installed="$(stillwater_peek_version "$path")"
     if [[ -n "$installed" ]]; then
       break
@@ -943,9 +945,12 @@ stillwater_vscode_payload_state() {
   local src="$1"
   local dest="$2"
   local parent keep state old oldver
-  parent="$(dirname "$dest")"
-  keep="$(basename "$dest")"
-  state="$(stillwater_payload_state "$src/package.json" "$dest/package.json" "$src/themes" "$dest/themes")"
+  parent="${dest%/*}"
+  keep="${dest##*/}"
+  state=none
+  if [[ -d "$dest" ]]; then
+    state="$(stillwater_payload_state "$src/package.json" "$dest/package.json" "$src/themes" "$dest/themes")"
+  fi
   if [[ "$state" == current ]]; then
     printf '%s|\n' current
     return
@@ -956,7 +961,7 @@ stillwater_vscode_payload_state() {
   fi
   for old in "$parent"/kayzel.stillwater-theme-*; do
     [[ -e "$old" ]] || continue
-    if [[ "$(basename "$old")" != "$keep" ]]; then
+    if [[ "${old##*/}" != "$keep" ]]; then
       if [[ "$(stillwater_payload_state "$src/package.json" "$old/package.json" "$src/themes" "$old/themes")" == current ]]; then
         printf '%s|\n' current
         return
