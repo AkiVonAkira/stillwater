@@ -64,30 +64,6 @@ first_dest() {
   printf '%s\n' "$XDG_CONFIG_HOME/obsidian/themes/Stillwater"
 }
 
-set_css_theme() {
-  local appearance="$1/.obsidian/appearance.json"
-  local tmp
-  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
-    return 0
-  fi
-  mkdir -p "$(dirname "$appearance")"
-  if [[ ! -f "$appearance" ]]; then
-    printf '%s\n' '{
-  "cssTheme": "Stillwater"
-}' >"$appearance"
-    return 0
-  fi
-  tmp="$(mktemp)"
-  if grep -q '"cssTheme"' "$appearance"; then
-    sed 's/"cssTheme"[[:space:]]*:[[:space:]]*"[^"]*"/"cssTheme": "Stillwater"/' "$appearance" >"$tmp"
-  else
-    awk 'BEGIN { done=0 }
-      /{/ && done==0 { print; print "  \"cssTheme\": \"Stillwater\","; done=1; next }
-      { print }' "$appearance" >"$tmp"
-  fi
-  mv "$tmp" "$appearance"
-}
-
 case "$ACTION" in
   status)
     app="skip"
@@ -119,7 +95,7 @@ case "$ACTION" in
       dest="$(theme_dest_for "$vault")"
       stillwater_copy_file "$SRC_DIR/manifest.json" "$dest/manifest.json"
       stillwater_copy_file "$SRC_DIR/theme.css" "$dest/theme.css"
-      set_css_theme "$vault"
+      stillwater_json_set "$vault/.obsidian/appearance.json" cssTheme '"Stillwater"'
       if [[ -n "$dests" ]]; then
         dests="$dests, $dest"
       else

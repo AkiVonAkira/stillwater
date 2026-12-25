@@ -85,6 +85,42 @@ function Copy-StillwaterFile([string]$Src, [string]$Dest) {
   Copy-Item -Force -LiteralPath $Src -Destination $Dest
 }
 
+# Sets a top-level key in a JSON or JSONC file and leaves every other byte alone. Value is JSON.
+# With -Replace, a file without the key stays as it is. An object or array value is never replaced.
+function Set-StillwaterJson([string]$File, [string]$Key, [string]$Value, [switch]$Replace) {
+  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
+  $raw = if (Test-Path -LiteralPath $File -PathType Leaf) { [System.IO.File]::ReadAllText($File) } else { "" }
+  if (-not $raw.Trim()) {
+    if ($Replace) { return }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $File) | Out-Null
+    [System.IO.File]::WriteAllText($File, "{`n  `"$Key`": $Value`n}`n")
+    return
+  }
+  $tokens = @([regex]::Matches($raw, '//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|[{}\[\]:,]|[^\s{}\[\]:,"/]+') |
+    Where-Object { -not $_.Value.StartsWith("//") -and -not $_.Value.StartsWith("/*") })
+  if (-not $tokens -or $tokens[0].Value -ne "{") { throw "$File is not a JSON object, so Stillwater left it alone." }
+  $depth = 0
+  $new = $null
+  for ($i = 0; $i -lt $tokens.Count; $i++) {
+    $text = $tokens[$i].Value
+    if ($text -in "{", "[") { $depth++; continue }
+    if ($text -in "}", "]") { $depth--; continue }
+    if ($depth -ne 1 -or $text -cne "`"$Key`"" -or $i + 2 -ge $tokens.Count -or $tokens[$i + 1].Value -ne ":") { continue }
+    $old = $tokens[$i + 2]
+    if ($old.Value -in "{", "[") { return }
+    $new = $raw.Substring(0, $old.Index) + $Value + $raw.Substring($old.Index + $old.Length)
+    break
+  }
+  if ($null -eq $new) {
+    if ($Replace) { return }
+    $at = $tokens[0].Index + 1
+    $rest = $raw.Substring($at)
+    $tail = if ($tokens[1].Value -ne "}") { "," } elseif ($rest -match '^[ \t]*\}') { "`n" } else { "" }
+    $new = $raw.Substring(0, $at) + "`n  `"$Key`": $Value$tail" + $rest
+  }
+  if ($new -cne $raw) { [System.IO.File]::WriteAllText($File, $new) }
+}
+
 function Get-StillwaterPalette {
   if (-not $script:StillwaterPalette) {
     $file = Join-Path $env:STILLWATER_ROOT "palette.json"
@@ -202,24 +238,6 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
     $text = "[$text]"
   }
   [System.IO.File]::WriteAllText($jsonPath, $text + "`n")
-}
-
-function Set-StillwaterVsCodeTheme([string]$SettingsPath) {
-  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
-  $dir = Split-Path -Parent $SettingsPath
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  $seed = "{`n  `"workbench.colorTheme`": `"Stillwater`"`n}`n"
-  if (-not (Test-Path -LiteralPath $SettingsPath)) {
-    Set-Content -Encoding utf8 -Path $SettingsPath -Value $seed
-    return
-  }
-  $raw = [System.IO.File]::ReadAllText($SettingsPath)
-  if ($raw -match '"workbench\.colorTheme"') {
-    $raw = [regex]::Replace($raw, '"workbench\.colorTheme"\s*:\s*"[^"]*"', '"workbench.colorTheme": "Stillwater"')
-  } else {
-    $raw = [regex]::Replace($raw, '\{', "{`n  `"workbench.colorTheme`": `"Stillwater`",", 1)
-  }
-  [System.IO.File]::WriteAllText($SettingsPath, $raw)
 }
 
 function Invoke-StillwaterCmd([string[]]$Cmd) {

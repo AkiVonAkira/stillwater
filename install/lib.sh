@@ -101,6 +101,75 @@ stillwater_append_line() {
   printf '%s\n' "$line" >>"$file"
 }
 
+# Sets a top-level key in a JSON or JSONC file and leaves every other byte alone. VALUE is JSON.
+# With `replace`, a file without the key stays as it is. An object or array value is never replaced.
+stillwater_json_set() {
+  local file="$1" key="$2" value="$3" mode="${4:-add}"
+  local tmp newline
+  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
+    return 0
+  fi
+  if [[ ! -f "$file" ]] || ! grep -q '[^[:space:]]' "$file"; then
+    [[ "$mode" == add ]] || return 0
+    mkdir -p "$(dirname "$file")"
+    printf '{\n  "%s": %s\n}\n' "$key" "$value" >"$file"
+    return 0
+  fi
+  tmp="$(mktemp)"
+  newline=1
+  if [[ -n "$(tail -c 1 "$file")" ]]; then newline=0; fi
+  if ! LC_ALL=C awk -v key="$key" -v value="$value" -v mode="$mode" -v newline="$newline" '
+    { text = text $0 "\n" }
+    END {
+      n = length(text); depth = 0; open = 0; first = 0; want = 0; from = 0; to = 0
+      for (i = 1; i <= n; i++) {
+        c = substr(text, i, 1)
+        if (c == " " || c == "\t" || c == "\r" || c == "\n") continue
+        two = substr(text, i, 2)
+        if (two == "//") { while (i <= n && substr(text, i, 1) != "\n") i++; continue }
+        if (two == "/*") { i += 2; while (i <= n && substr(text, i, 2) != "*/") i++; i++; continue }
+        if (open && !first) first = c
+        if (want && c != ":") {
+          if (c == "{" || c == "[") want = 0
+          else from = i
+        }
+        if (c == "\"") {
+          s = i
+          for (i++; i <= n; i++) {
+            d = substr(text, i, 1)
+            if (d == "\\") i++
+            else if (d == "\"") break
+          }
+          if (from) { to = i; break }
+          name = depth == 1 ? substr(text, s + 1, i - s - 1) : ""
+          continue
+        }
+        if (from) {
+          while (i < n && substr(text, i + 1, 1) !~ /[,}\/ \t\r\n]/) i++
+          to = i; break
+        }
+        if (c == ":") { if (depth == 1 && name == key) want = seen = 1; name = ""; continue }
+        if (c == "{" || c == "[") { depth++; if (c == "{" && depth == 1 && !open) open = i }
+        else if (c == "}" || c == "]") { depth-- }
+        want = 0
+      }
+      if (from) out = substr(text, 1, from - 1) value substr(text, to + 1)
+      else if (!open) exit 1
+      else if (mode == "add" && !seen) {
+        out = substr(text, 1, open) "\n  \"" key "\": " value (first == "}" ? "" : ",")
+        rest = substr(text, open + 1)
+        out = out (first == "}" && rest ~ /^[ \t]*}/ ? "\n" : "") rest
+      } else out = text
+      if (!newline) out = substr(out, 1, length(out) - 1)
+      printf "%s", out
+    }' "$file" >"$tmp"; then
+    rm -f "$tmp"
+    echo "$file is not a JSON object, so Stillwater left it alone." >&2
+    return 1
+  fi
+  stillwater_write_back "$tmp" "$file"
+}
+
 stillwater_copy_tree() {
   local src="$1"
   local dest="$2"
@@ -246,30 +315,6 @@ stillwater_register_vscode_extension_bash() {
     tail -c +2 "$tmp"
   } >"$json"
   rm -f "$tmp" "${tmp}.head"
-}
-
-stillwater_set_vscode_theme() {
-  local settings="$1"
-  local tmp
-  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
-    return 0
-  fi
-  mkdir -p "$(dirname "$settings")"
-  if [[ ! -f "$settings" ]]; then
-    printf '%s\n' '{
-  "workbench.colorTheme": "Stillwater"
-}' >"$settings"
-    return 0
-  fi
-  tmp="$(mktemp)"
-  if grep -q '"workbench.colorTheme"' "$settings"; then
-    sed 's/"workbench.colorTheme"[[:space:]]*:[[:space:]]*"[^"]*"/"workbench.colorTheme": "Stillwater"/' "$settings" >"$tmp"
-  else
-    awk 'BEGIN { done=0 }
-      /{/ && done==0 { print; print "  \"workbench.colorTheme\": \"Stillwater\","; done=1; next }
-      { print }' "$settings" >"$tmp"
-  fi
-  mv "$tmp" "$settings"
 }
 
 stillwater_run() {

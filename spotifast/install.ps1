@@ -57,22 +57,6 @@ function Test-SpotifastFound {
   return Test-StillwaterAnyDir (Get-SpotifastConfigDirs)
 }
 
-function Set-SpotifastTheme([string]$Dir) {
-  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
-  $settings = Join-Path $Dir "settings.json"
-  if (-not (Test-Path -LiteralPath $settings -PathType Leaf)) {
-    [System.IO.File]::WriteAllText($settings, "{`n  `"custom_theme`": `"stillwater.json`"`n}`n")
-    return
-  }
-  $raw = [System.IO.File]::ReadAllText($settings)
-  if ($raw -match '"custom_theme"') {
-    $raw = [regex]::new('"custom_theme"\s*:\s*(null|"[^"]*")').Replace($raw, '"custom_theme": "stillwater.json"', 1)
-  } else {
-    $raw = [regex]::new('\{').Replace($raw, "{`n  `"custom_theme`": `"stillwater.json`",", 1)
-  }
-  [System.IO.File]::WriteAllText($settings, $raw)
-}
-
 switch ($Action) {
   "status" {
     $app = if (Test-SpotifastFound) { "found" } else { "skip" }
@@ -86,7 +70,7 @@ switch ($Action) {
     $dir = Get-SpotifastConfigDir
     $dest = Join-Path $dir "themes\stillwater.json"
     Copy-StillwaterFile $Src $dest
-    Set-SpotifastTheme $dir
+    Set-StillwaterJson (Join-Path $dir "settings.json") "custom_theme" '"stillwater.json"'
     if (Test-StillwaterCommand "spotifast") {
       Invoke-StillwaterCmd @("spotifast", "reload-themes") | Out-Null
     }

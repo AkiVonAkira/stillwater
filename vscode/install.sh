@@ -148,7 +148,7 @@ case "$ACTION" in
     stillwater_copy_file "$SRC/package.json" "$dest/package.json"
     stillwater_copy_tree "$SRC/themes" "$dest/themes"
     stillwater_register_vscode_extension "$dest"
-    stillwater_set_vscode_theme "$(settings_path "$id")"
+    stillwater_json_set "$(settings_path "$id")" workbench.colorTheme '"Stillwater"'
     printf '%s\n' "$dest"
     ;;
   *)

@@ -78,29 +78,6 @@ dest_file() {
   printf '%s\n' "$(config_dir)/themes/stillwater.json"
 }
 
-set_custom_theme() {
-  local settings="$1/settings.json"
-  local tmp
-  if [[ "${STILLWATER_DRY_RUN:-0}" == 1 ]]; then
-    return 0
-  fi
-  if [[ ! -f "$settings" ]]; then
-    printf '%s\n' '{
-  "custom_theme": "stillwater.json"
-}' >"$settings"
-    return 0
-  fi
-  tmp="$(mktemp)"
-  if grep -q '"custom_theme"' "$settings"; then
-    sed -E 's/"custom_theme"[[:space:]]*:[[:space:]]*(null|"[^"]*")/"custom_theme": "stillwater.json"/' "$settings" >"$tmp"
-  else
-    awk 'BEGIN { done=0 }
-      /{/ && done==0 { print; print "  \"custom_theme\": \"stillwater.json\","; done=1; next }
-      { print }' "$settings" >"$tmp"
-  fi
-  mv "$tmp" "$settings"
-}
-
 case "$ACTION" in
   status)
     app="skip"
@@ -118,7 +95,7 @@ case "$ACTION" in
     dir="$(config_dir)"
     dest="$(dest_file)"
     stillwater_copy_file "$SRC" "$dest"
-    set_custom_theme "$dir"
+    stillwater_json_set "$dir/settings.json" custom_theme '"stillwater.json"'
     if stillwater_has_cmd spotifast; then
       stillwater_run spotifast reload-themes || true
     fi

@@ -94,7 +94,7 @@ switch ($Action) {
     Copy-StillwaterFile (Join-Path $Src "package.json") (Join-Path $dest "package.json")
     Copy-StillwaterTree (Join-Path $Src "themes") (Join-Path $dest "themes")
     Register-StillwaterVsCodeExtension $dest
-    Set-StillwaterVsCodeTheme (Get-SettingsPath $id)
+    Set-StillwaterJson (Get-SettingsPath $id) "workbench.colorTheme" '"Stillwater"'
     Write-Output $dest
   }
 }

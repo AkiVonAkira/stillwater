@@ -56,25 +56,6 @@ function Get-ObsidianFirstDest {
   return (Join-Path $env:APPDATA "obsidian\themes\Stillwater")
 }
 
-function Set-ObsidianCssTheme([string]$Vault) {
-  if ($env:STILLWATER_DRY_RUN -eq "1") { return }
-  $appearance = Join-Path $Vault ".obsidian\appearance.json"
-  $dir = Split-Path -Parent $appearance
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  $seed = "{`n  `"cssTheme`": `"Stillwater`"`n}`n"
-  if (-not (Test-Path -LiteralPath $appearance)) {
-    Set-Content -Encoding utf8 -Path $appearance -Value $seed
-    return
-  }
-  $raw = [System.IO.File]::ReadAllText($appearance)
-  if ($raw -match '"cssTheme"') {
-    $raw = [regex]::Replace($raw, '"cssTheme"\s*:\s*"[^"]*"', '"cssTheme": "Stillwater"')
-  } else {
-    $raw = [regex]::Replace($raw, '\{', "{`n  `"cssTheme`": `"Stillwater`",", 1)
-  }
-  [System.IO.File]::WriteAllText($appearance, $raw)
-}
-
 switch ($Action) {
   "status" {
     $app = if (Test-ObsidianFound) { "found" } else { "skip" }
@@ -102,7 +83,7 @@ switch ($Action) {
       $dest = Get-ObsidianThemeDest $vault
       Copy-StillwaterFile (Join-Path $SrcDir "manifest.json") (Join-Path $dest "manifest.json")
       Copy-StillwaterFile (Join-Path $SrcDir "theme.css") (Join-Path $dest "theme.css")
-      Set-ObsidianCssTheme $vault
+      Set-StillwaterJson (Join-Path $vault ".obsidian\appearance.json") "cssTheme" '"Stillwater"'
       $written += $dest
     }
     Write-Output ($written -join ", ")

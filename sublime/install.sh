@@ -69,11 +69,7 @@ case "$ACTION" in
     dest="$(dest_file)"
     stillwater_copy_file "$SRC" "$dest"
     prefs="$(dirname "$(dirname "$dest")")/User/Preferences.sublime-settings"
-    if [[ -f "$prefs" && "${STILLWATER_DRY_RUN:-0}" != 1 ]] && grep -q '"color_scheme"' "$prefs"; then
-      tmp="$(mktemp)"
-      sed 's/"color_scheme"[[:space:]]*:[[:space:]]*"[^"]*"/"color_scheme": "Packages\/Stillwater\/Stillwater.sublime-color-scheme"/' "$prefs" >"$tmp"
-      mv "$tmp" "$prefs"
-    fi
+    stillwater_json_set "$prefs" color_scheme '"Packages/Stillwater/Stillwater.sublime-color-scheme"' replace
     printf '%s\n' "$dest"
     ;;
   *)

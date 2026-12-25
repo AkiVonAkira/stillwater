@@ -84,13 +84,7 @@ case "$ACTION" in
     stillwater_copy_file "$THEME_SRC" "$dest"
     install_extension
     settings="$(dirname "$(dirname "$dest")")/settings.json"
-    if [[ -f "$settings" ]] && grep -q '"theme"[[:space:]]*:[[:space:]]*"' "$settings"; then
-      if [[ "${STILLWATER_DRY_RUN:-0}" != 1 ]]; then
-        tmp="$(mktemp)"
-        sed 's/"theme"[[:space:]]*:[[:space:]]*"[^"]*"/"theme": "Stillwater"/' "$settings" >"$tmp"
-        mv "$tmp" "$settings"
-      fi
-    fi
+    stillwater_json_set "$settings" theme '"Stillwater"' replace
     printf '%s\n' "$dest"
     ;;
   *)

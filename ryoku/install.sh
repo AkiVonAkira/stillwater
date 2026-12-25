@@ -61,15 +61,10 @@ case "$ACTION" in
     mkdir -p "$dest"
     cp -a "$ROOT/ryoku/scheme.json" "$ROOT/ryoku/meta.json" "$dest/"
     theme_json="$XDG_CONFIG_HOME/ryoku/theme.json"
-    mkdir -p "$(dirname "$theme_json")"
-    if [[ ! -f "$theme_json" ]]; then
-      printf '%s\n' '{
-  "followWallpaper": false
-}' >"$theme_json"
-    elif grep -q '"followWallpaper"' "$theme_json"; then
-      tmp="$(mktemp)"
-      sed 's/"followWallpaper"[[:space:]]*:[[:space:]]*[^,}[:space:]]*/"followWallpaper": false/' "$theme_json" >"$tmp"
-      mv "$tmp" "$theme_json"
+    if [[ -f "$theme_json" ]]; then
+      stillwater_json_set "$theme_json" followWallpaper false replace
+    else
+      stillwater_json_set "$theme_json" followWallpaper false
     fi
     apply_fish
     # Ryogami's theme.policy owns the colour choice; shell.json's theme only mirrors it.
