@@ -590,3 +590,4 @@ else
   fi
   echo "$summary"
 fi
+[[ "$failed" == 0 ]]

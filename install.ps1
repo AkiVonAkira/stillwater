@@ -448,3 +448,4 @@ if ($script:StillwaterInline) {
   }
   Write-Host $summary
 }
+if ($failed -gt 0) { exit 1 }
