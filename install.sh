@@ -455,6 +455,16 @@ stop_installs() {
     stop_tree "$pid"
   done
   wait 2>/dev/null || true
+  print_notes
+}
+
+# What the adapters had to say, such as where a copy of a config is.
+print_notes() {
+  local file
+  for file in "$STILLWATER_NOTES"/note.*; do
+    if [[ -f "$file" ]]; then cat "$file"; fi
+  done | sort
+  rm -rf "$STILLWATER_NOTES"
 }
 
 finish_install() {
@@ -487,6 +497,8 @@ finish_install() {
 
 jobs_pid=()
 jobs_script=()
+STILLWATER_NOTES="$(mktemp -d)"
+export STILLWATER_NOTES
 if [[ "$CLACK" == 1 ]]; then
   SW_STTY="${SW_STTY:-$(stty -g 2>/dev/null || true)}"
   [[ "${SW_INLINE:-0}" == 1 ]] || stillwater_screen_enter
@@ -591,4 +603,5 @@ else
   fi
   echo "$summary"
 fi
+print_notes
 [[ "$failed" == 0 ]]

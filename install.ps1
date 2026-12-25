@@ -354,6 +354,15 @@ if ($clack) {
 
 # Adapters write to their own app's folders, so they install side by side, as
 # many at once as the machine has cores.
+$env:STILLWATER_NOTES = Join-Path ([IO.Path]::GetTempPath()) ("stillwater-notes-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $env:STILLWATER_NOTES | Out-Null
+
+# What the adapters had to say, such as where a copy of a config is.
+function Write-StillwaterNotes {
+  Get-ChildItem -LiteralPath $env:STILLWATER_NOTES -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } | Sort-Object | ForEach-Object { Write-Host $_ }
+  Remove-Item -LiteralPath $env:STILLWATER_NOTES -Recurse -Force
+}
+
 $finished = $false
 $pool = $null
 $running = [System.Collections.Generic.List[object]]::new()
@@ -424,6 +433,7 @@ $finished = $true
   } elseif ($clack) {
     Exit-StillwaterScreen $style
   }
+  if (-not $finished) { Write-StillwaterNotes }
 }
 
 $nextJobs = @($jobs | Where-Object { $_.State -eq "ok" -and $_.Next })
@@ -448,4 +458,5 @@ if ($script:StillwaterInline) {
   }
   Write-Host $summary
 }
+Write-StillwaterNotes
 if ($failed -gt 0) { exit 1 }

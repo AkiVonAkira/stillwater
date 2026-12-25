@@ -49,11 +49,11 @@ switch ($Action) {
       if (Test-Path -LiteralPath $config) {
         $raw = [System.IO.File]::ReadAllText($config)
         if ($raw -match '(?m)^theme\s*=') {
-          $raw = [regex]::Replace($raw, '(?m)^theme\s*=.*', 'theme = "stillwater"')
+          $raw = [regex]::Replace($raw, '(?m)^theme\s*=[^\r\n]*', 'theme = "stillwater"')
         } else {
           $raw = "theme = `"stillwater`"`n" + $raw
         }
-        [System.IO.File]::WriteAllText($config, $raw)
+        Set-StillwaterConfig $config $raw
       }
     }
     Write-Output $dest

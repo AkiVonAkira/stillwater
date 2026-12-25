@@ -43,11 +43,13 @@ function Set-KittyTheme {
     (Test-Path -LiteralPath $conf -PathType Leaf) -and (Select-String -LiteralPath $conf -Pattern "current-theme.conf" -Quiet)
   )
   if ($hasCurrent) {
-    Copy-StillwaterFile $Src $current
+    Copy-StillwaterConfig $Src $current
     return
   }
   if ((Test-Path -LiteralPath $conf -PathType Leaf) -and -not (Select-String -LiteralPath $conf -Pattern "themes/Stillwater.conf" -Quiet)) {
-    Add-Content -LiteralPath $conf -Value "`ninclude themes/Stillwater.conf`n"
+    $text = [System.IO.File]::ReadAllText($conf)
+    $lead = if ($text -and -not $text.EndsWith("`n")) { "`n" } else { "" }
+    Set-StillwaterConfig $conf "$text${lead}include themes/Stillwater.conf`n"
   }
 }
 

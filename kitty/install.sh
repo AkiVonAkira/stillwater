@@ -62,7 +62,7 @@ apply_kitty() {
     return 0
   fi
   if [[ -f "$dir/current-theme.conf" ]] || { [[ -f "$conf" ]] && grep -q 'current-theme.conf' "$conf"; }; then
-    stillwater_copy_file "$SRC" "$dir/current-theme.conf"
+    stillwater_replace_config "$SRC" "$dir/current-theme.conf"
     return 0
   fi
   if [[ -f "$conf" ]]; then

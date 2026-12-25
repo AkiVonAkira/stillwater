@@ -55,6 +55,7 @@ try {
   Put "$roaming/Code/User/settings.json" '{ "a": "http://x/{y}", "workbench.colorTheme" : "Old", "b": [1, 2] }'
   Put "$roaming/VSCodium/User/settings.json" '{}'
   Put "$roaming/Windsurf/User/settings.json" ''
+  Put "$roaming/Code - Insiders/User/settings.json" '{"workbench.colorTheme": "Stillwater"}'
   Put "vault one/.obsidian/appearance.json" '{}'
   Put "vault two/.obsidian/appearance.json" '{"baseFontSize":16}'
   $vaults = [ordered]@{ a = @{ path = "$H/vault one" }; b = @{ path = "$H/vault two" }; c = @{ path = "$H/gone" } }
@@ -63,7 +64,17 @@ try {
   Put ".config/zed/settings.json" '{"terminal": {"theme": "mine"}, "theme": "Old", "vim_mode": true}'
   Put ".config/sublime-text/Packages/User/Preferences.sublime-settings" '{"color_scheme": "Old", "font_size": 11}'
   Put ".config/kitty/kitty.conf" 'font_size 11'
-  Put ".config/btop/btop.conf" "color_theme = `"Default`"`nvim_keys = true`n"
+  # Windows makes symbolic links only for an administrator or in developer mode.
+  New-Item -ItemType Directory -Force -Path (Join-Path $H ".config/btop") | Out-Null
+  $linked = $true
+  Put "dotfiles/btop.conf" "color_theme = `"Default`"`nvim_keys = true`n"
+  try {
+    New-Item -ItemType SymbolicLink -Path (Join-Path $H ".config/btop/btop.conf") -Target (Join-Path $H "dotfiles/btop.conf") | Out-Null
+  } catch {
+    $linked = $false
+    Write-Host "cannot create a symbolic link here, so the linked dotfile check did not run"
+    Put ".config/btop/btop.conf" (Read-File "dotfiles/btop.conf")
+  }
   Put ".config/ghostty/config" "font-size = 11`ntheme = Old`n"
   Put ".config/helix/config.toml" "[editor]`nmouse = false`n"
   Put ".config/fastfetch/config.jsonc" "{ `"mine`": 1 }`n"
@@ -73,8 +84,27 @@ try {
   Put "$clients/Vencord/settings.json" '{}'
   Put "$clients/equicord/settings.json" '{}'
 
+  $was = @{}
+  foreach ($file in Get-ChildItem -LiteralPath $H -Recurse -File -Force) {
+    if (-not $file.LinkType) { $was[$file.FullName] = [IO.File]::ReadAllText($file.FullName) }
+  }
   $r = Invoke-Installer $Installer -All
   if ($r.Code -ne 0) { Fail "-All exited $($r.Code): $($r.Out)" }
+  # Every config that changed has a copy of the original beside it, and no other file has one.
+  foreach ($file in Get-ChildItem -LiteralPath $H -Recurse -File -Force) {
+    $path = $file.FullName
+    if ($path.EndsWith(".bak")) {
+      if (-not $was.ContainsKey($path.Substring(0, $path.Length - 4))) { Fail "$path is a copy of a file the user did not have" }
+      continue
+    }
+    if (-not $was.ContainsKey($path)) { continue }
+    $changed = $was[$path] -and $was[$path] -cne [IO.File]::ReadAllText($path)
+    $copy = Test-Path -LiteralPath "$path.bak"
+    if ($copy -and -not $changed) { Fail "$path did not change, but has a copy" }
+    if ($changed -and (-not $copy -or [IO.File]::ReadAllText("$path.bak") -cne $was[$path])) { Fail "$path changed without a copy of the original beside it" }
+    if ($changed -and -not $r.Out.Replace("\", "/").Contains("$path.bak".Replace("\", "/"))) { Fail "the installer should print where the copy of $path is: $($r.Out)" }
+  }
+  if ($linked -and -not (Get-Item -LiteralPath (Join-Path $H ".config/btop/btop.conf") -Force).LinkType) { Fail "an install should not replace a linked dotfile" }
   # The registered extension carries its install time.
   $texts = @{}
   foreach ($file in Get-ChildItem -LiteralPath $H -Recurse -File -Force) {
@@ -92,6 +122,7 @@ try {
 
   $r = Invoke-Installer $Installer -All
   if ($r.Code -ne 0) { Fail "a second -All exited $($r.Code): $($r.Out)" }
+  if ($r.Out -match "Kept your config") { Fail "a second install should not copy anything: $($r.Out)" }
   foreach ($file in Get-ChildItem -LiteralPath $H -Recurse -File -Force) {
     $text = [IO.File]::ReadAllText($file.FullName) -replace '"installedTimestamp":\d+'
     if (-not $texts.ContainsKey($file.FullName) -or $texts[$file.FullName] -cne $text) { Fail "a second install changed $($file.FullName)" }
@@ -121,6 +152,25 @@ try {
   Assert-Has "AppData/Local/Superlogical/Rex/config.ini" 'tailscale_enabled = true'
   foreach ($file in "$roaming/VSCodium/User/settings.json", "$roaming/Windsurf/User/settings.json", "vault one/.obsidian/appearance.json", "vault two/.obsidian/appearance.json", "$spotifast/settings.json") {
     try { [Text.Json.JsonDocument]::Parse((Read-File $file)).Dispose() } catch { Fail "$file is not valid JSON: $(Read-File $file)" }
+  }
+
+  # A changed config that already has a copy keeps the first one.
+  Put "$roaming/Code/User/settings.json" '{"workbench.colorTheme": "Third"}'
+  $r = Invoke-Installer $Installer vscode
+  if ($r.Code -ne 0) { Fail "reinstalling over a changed theme exited $($r.Code): $($r.Out)" }
+  Assert-Has "$roaming/Code/User/settings.json" '"Stillwater"'
+  Assert-Has "$roaming/Code/User/settings.json.bak" '"Old"'
+
+  # A change that breaks the JSON is undone.
+  & {
+    . (Join-Path $Root "install/lib.ps1")
+    foreach ($bad in '{"a": 1', '{"a": 1,}') {
+      Put "restore/settings.json" '{"a": 1}'
+      $why = ""
+      try { Set-StillwaterConfig (Join-Path $H "restore/settings.json") $bad -Json } catch { $why = [string]$_ }
+      if ($why -notmatch "put your version back") { Fail "an undone change to $bad should say so: $why" }
+      if ((Read-File "restore/settings.json") -cne '{"a": 1}') { Fail "a change to $bad should be undone" }
+    }
   }
 
   # A config that is not an object is reported, not overwritten.

@@ -28,7 +28,7 @@ case "$(uname -s)" in
   *)
     mkdir -p "$TMP/bin"
     for tool in awk basename bash cat chmod cksum cmp cp cut date dirname env find getconf grep head kill ls mkdir \
-      mktemp mv pgrep printf rm script sed seq sleep sort stty tail tput tr uname wc; do
+      mktemp mv pgrep printf readlink rm script sed seq sleep sort stty tail tput tr uname wc; do
       if path="$(type -P "$tool")"; then ln -s "$path" "$TMP/bin/$tool"; fi
     done
     export PATH="$TMP/bin"

@@ -34,8 +34,7 @@ switch ($Action) {
   }
   "install" {
     $dest = Get-FastfetchDest
-    Backup-StillwaterFile $dest
-    Copy-StillwaterFile $Src $dest
+    Copy-StillwaterConfig $Src $dest
     Write-Output $dest
   }
 }

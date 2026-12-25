@@ -32,7 +32,7 @@ case "$(uname -s)" in
     export PATH="$TMP/bin"
     ;;
 esac
-VERSION="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$ROOT/palette.json")"
+VERSION="$(sed -n 's/^  "version": "\(.*\)",.*/\1/p' "$ROOT/palette.json")"
 
 put() {
   mkdir -p "$(dirname "$H/$1")"
@@ -59,6 +59,7 @@ seed() {
   put "$support/Code/User/settings.json" '{ "a": "http://x/{y}", "workbench.colorTheme" : "Old", "b": [1, 2] }'
   put "$support/VSCodium/User/settings.json" '{}'
   put "$support/Windsurf/User/settings.json" ''
+  put "$support/Code - Insiders/User/settings.json" '{"workbench.colorTheme": "Stillwater"}'
   put "vault one/.obsidian/appearance.json" '{}'
   put "vault two/.obsidian/appearance.json" '{"baseFontSize":16}'
   put .config/obsidian/obsidian.json '{"vaults":{"a":{"path":"%s"},"b":{"path":"%s"},"c":{"path":"%s"}}}' "$H/vault one" "$H/vault two" "$H/gone"
@@ -85,6 +86,21 @@ seed() {
   put AppData/Roaming/Equicord/settings.json '{}'
   put .config/ryoku/theme.json '{"mode": "dark", "followWallpaper": true}'
   put .config/fish/user.fish 'set -g mine 1'
+}
+
+# Every config that changed has a copy of the original beside it, and no other file has one.
+check_copies() {
+  local mode="$1" was="$2" out="$3" file
+  while IFS= read -r file; do
+    if [[ "$file" == *.bak ]]; then
+      [[ -f "$was/${file%.bak}" ]] || fail "$mode: $file is a copy of a file the user did not have"
+    elif [[ -s "$was/$file" ]] && ! cmp -s "$was/$file" "$H/$file"; then
+      cmp -s "$was/$file" "$H/$file.bak" || fail "$mode: $file changed without a copy of the original beside it"
+      grep -qF "/${file#./}.bak" <<<"$out" || fail "$mode: the installer should print where the copy of $file is: $out"
+    else
+      [[ ! -e "$H/$file.bak" ]] || fail "$mode: $file did not change, but has a copy"
+    fi
+  done < <(cd "$H" && find . -type f)
 }
 
 snapshot() {
@@ -119,7 +135,9 @@ check() {
   [[ -z "$(find "$H" -type f)" ]] || fail "$mode: an install with no apps wrote $(find "$H" -type f)"
 
   seed
+  cp -Rp "$H" "$TMP/$mode/was"
   out="$(run "$mode" --all 2>&1)" || fail "$mode: --all exited non-zero: $out"
+  check_copies "$mode" "$TMP/$mode/was" "$out"
   before="$(snapshot)"
   out="$("$BASH_EXE" "$ROOT/install.sh" --list)"
   if printf '%s\n' "$out" | grep -E ' found +(none|update) '; then fail "$mode: rows above should be current after an install"; fi
@@ -130,7 +148,8 @@ check() {
     if [[ "$id" == ryoku && "$(uname -s)" != Linux ]]; then continue; fi
     printf '%s\n' "$out" | grep -E " found +current .* $id +" >/dev/null || fail "$mode: $id is not installed. A new adapter needs its folder and a config in seed(). $out"
   done
-  run "$mode" --all >/dev/null 2>&1 || fail "$mode: a second --all exited non-zero"
+  out="$(run "$mode" --all 2>&1)" || fail "$mode: a second --all exited non-zero"
+  if grep -q 'Kept your config' <<<"$out"; then fail "$mode: a second install should not copy anything: $out"; fi
   [[ "$(snapshot)" == "$before" ]] || fail "$mode: a second install changed files:
 $(printf '%s\n' "$before" >"$TMP/a"; snapshot | grep -vxFf "$TMP/a")"
   [[ ! -e "$T3CODE_HOME" ]] || fail "$mode: an install into STILLWATER_HOME wrote to T3CODE_HOME"
@@ -158,7 +177,7 @@ $(printf '%s\n' "$before" >"$TMP/a"; snapshot | grep -vxFf "$TMP/a")"
   has .config/ghostty/config 'font-size = 11'
   has .config/helix/config.toml 'mouse = false'
   has .config/fastfetch/config.jsonc.bak '"mine": 1'
-  has .config/starship.toml.bak 'add_newline = true'
+  has "$([[ "$WINDOWS" == 1 ]] && echo .config || echo dotfiles)/starship.toml.bak" 'add_newline = true'
   has Documents/PowerShell/Microsoft.PowerShell_profile.ps1.bak 'Set-Alias ll ls'
   has AppData/Local/Superlogical/Rex/config.ini 'tailscale_enabled = true'
   if [[ "$(uname -s)" == Linux ]]; then
@@ -172,6 +191,12 @@ $(printf '%s\n' "$before" >"$TMP/a"; snapshot | grep -vxFf "$TMP/a")"
       "$NODE" -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$H/$file" 2>/dev/null || fail "$mode: $file is not valid JSON: $(cat "$H/$file")"
     done
   fi
+
+  # A changed config that already has a copy keeps the first one.
+  put "$support/Code/User/settings.json" '{"workbench.colorTheme": "Third"}'
+  run "$mode" vscode >/dev/null 2>&1 || fail "$mode: reinstalling over a changed theme exited non-zero"
+  has "$support/Code/User/settings.json" '"Stillwater"'
+  has "$support/Code/User/settings.json.bak" '"Old"'
 
   # A config that is not an object is reported, not overwritten.
   for bad in 'oops' 'oops {"a": 1}' '{"a": 1' '{"workbench.colorTheme": }'; do
@@ -195,6 +220,27 @@ linked() {
   [[ -f "$H/repo/vscode/themes/stillwater-color-theme.json" ]] || fail "installing over a link deleted the checkout's theme"
 }
 
+# A change that breaks the JSON is undone.
+restores() {
+  local bad
+  H="$TMP/restore"
+  for bad in '{"a": 1' '{"a": 1,}'; do
+    rm -rf "$H"
+    put settings.json '{"a": 1}'
+    printf '%s' "$bad" >"$H/tmp"
+    if out="$("$BASH_EXE" -c 'source "$1/install/lib.sh"; stillwater_write_json "$2/tmp" "$2/settings.json"' _ "$ROOT" "$H" 2>&1)"; then
+      fail "a change to $bad should fail"
+    fi
+    [[ "$(cat "$H/settings.json")" == '{"a": 1}' ]] || fail "a change to $bad should be undone: $(cat "$H/settings.json")"
+    grep -q 'put your version back' <<<"$out" || fail "an undone change should say so: $out"
+  done
+}
+
+# Adapters change a config only through the helpers in install/lib, which keep the copy.
+raw="$(grep -nE '(^|[^-])>>? ?"\$|(^|[ ;])(mv|tee) |sed -i|(Write|Append)All|(Set|Add)-Content|Out-File' "$ROOT"/*/install.sh "$ROOT"/*/install.ps1 | grep -vE '>>?"\$tmp"' || true)"
+[[ -z "$raw" ]] || fail "use stillwater_write_back, stillwater_write_json or Set-StillwaterConfig, which keep a copy: $raw"
+
+restores
 check plain
 [[ "$WINDOWS" == 1 ]] || linked
 if [[ -n "$SCRIPT" && "$WINDOWS" == 0 ]]; then

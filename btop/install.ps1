@@ -40,8 +40,8 @@ function Set-BtopTheme {
   if (-not (Test-Path -LiteralPath $conf -PathType Leaf)) { return }
   $raw = [System.IO.File]::ReadAllText($conf)
   if ($raw -match '(?m)^color_theme\s*=') {
-    $raw = [regex]::Replace($raw, '(?m)^color_theme\s*=.*', 'color_theme = "stillwater"')
-    [System.IO.File]::WriteAllText($conf, $raw)
+    $raw = [regex]::Replace($raw, '(?m)^color_theme\s*=[^\r\n]*', 'color_theme = "stillwater"')
+    Set-StillwaterConfig $conf $raw
   }
 }
 

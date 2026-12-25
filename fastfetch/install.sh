@@ -38,8 +38,7 @@ case "$ACTION" in
   install)
     [[ "${1:-}" == "$ID" ]]
     dest="$(dest_file)"
-    stillwater_backup "$dest"
-    stillwater_copy_file "$SRC" "$dest"
+    stillwater_replace_config "$SRC" "$dest"
     printf '%s\n' "$dest"
     ;;
   *)

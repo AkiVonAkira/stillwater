@@ -27,11 +27,15 @@ function Set-RexPalette {
   if ($env:STILLWATER_DRY_RUN -eq "1") { return }
   if (-not (Test-Path -LiteralPath $conf -PathType Leaf)) { return }
   $want = [ordered]@{ "dark_theme_color_palette" = "stillwater"; "use_system_accent_color" = "false" }
-  $lines = [System.Collections.Generic.List[string]]::new([System.IO.File]::ReadAllLines($conf))
+  $raw = [System.IO.File]::ReadAllText($conf)
+  $eol = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
+  $lines = [System.Collections.Generic.List[string]]::new([string[]]($raw -split "\r?\n"))
   $section = $lines.Count
   for ($i = 0; $i -lt $lines.Count; $i++) {
     if ($lines[$i] -match '^\s*\[') { $section = $i; break }
   }
+  # The empty string after the last newline is not a line.
+  if ($section -eq $lines.Count -and $lines[-1] -eq "") { $section-- }
   $done = @{}
   for ($i = 0; $i -lt $section; $i++) {
     foreach ($key in $want.Keys) {
@@ -47,7 +51,7 @@ function Set-RexPalette {
       $section++
     }
   }
-  [System.IO.File]::WriteAllLines($conf, $lines)
+  Set-StillwaterConfig $conf ($lines -join $eol)
 }
 
 switch ($Action) {

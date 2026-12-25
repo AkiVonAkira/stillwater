@@ -22,6 +22,7 @@ A personal color theme. `palette.json` holds the colors, each app folder is an a
 ## Tests
 
 - The installer tests run the real `install.sh` and `install.ps1` against an empty home. Add a case there for a new adapter or an installer bug, written to fail on `main` first.
+- Adapters change a config the user already has only through `stillwater_write_back`, `stillwater_write_json`, `stillwater_append_line` or `stillwater_replace_config` in `install/lib.sh`, and `Set-StillwaterConfig` or `Copy-StillwaterConfig` in `install/lib.ps1`. They keep the first original as `FILE.bak`. The adapter test fails on a direct write.
 - Do not add tests that restate picker labels, next-step text, or a hard-coded version. Read the version from `palette.json`.
 - Run an install that is not `--dry-run` only with `STILLWATER_HOME` set to a temp folder. Adapters such as Spicetify call the app's own CLI.
 

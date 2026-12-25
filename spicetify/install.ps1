@@ -95,6 +95,11 @@ switch ($Action) {
       }
     }
     if (Test-StillwaterCommand "spicetify") {
+      # The spicetify command edits its own config, so the copy comes first.
+      $config = Join-Path (Split-Path (Split-Path $dest -Parent) -Parent) "config-xpui.ini"
+      if ($env:STILLWATER_DRY_RUN -ne "1" -and (Test-Path -LiteralPath $config) -and -not (Select-String -LiteralPath $config -Pattern '^current_theme\s*=\s*stillwater' -Quiet)) {
+        Backup-StillwaterFile $config
+      }
       Invoke-StillwaterCmd @("spicetify", "config", "current_theme", "stillwater", "color_scheme", "stillwater") | Out-Null
       Invoke-StillwaterCmd @("spicetify", "config", "inject_css", "1", "replace_colors", "1", "overwrite_assets", "1", "inject_theme_js", $js) | Out-Null
       Invoke-StillwaterCmd @("spicetify", "apply") | Out-Null

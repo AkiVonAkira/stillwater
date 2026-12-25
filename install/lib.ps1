@@ -101,12 +101,76 @@ function Copy-StillwaterFile([string]$Src, [string]$Dest) {
   Copy-Item -Force -LiteralPath $Src -Destination $Dest
 }
 
-# Keeps the first config of the user's own that an install replaces, as FILE.bak.
+# Tells the user something at the end of the run. install.ps1 hides what adapters print.
+function Write-StillwaterNote([string]$Text) {
+  if ($env:STILLWATER_NOTES -and (Test-Path -LiteralPath $env:STILLWATER_NOTES -PathType Container)) {
+    [System.IO.File]::WriteAllText((Join-Path $env:STILLWATER_NOTES ([guid]::NewGuid().ToString("N"))), $Text)
+  } else {
+    [Console]::Error.WriteLine($Text)
+  }
+}
+
+# Keeps the user's own config as FILE.bak, beside the file a link points to. The first copy stays,
+# and a file that Stillwater wrote whole, which opens with its header, is never copied.
 function Backup-StillwaterFile([string]$File) {
+  $link = (Get-Item -LiteralPath $File -Force).ResolveLinkTarget($true)
+  if ($link) { $File = $link.FullName }
+  if (Get-Item -LiteralPath "$File.bak" -Force -ErrorAction Ignore) { return }
+  $text = [System.IO.File]::ReadAllText($File)
+  if (-not $text -or $text -cmatch '^(#|//) Stillwater') { return }
+  [System.IO.File]::Copy($File, "$File.bak")
+  Write-StillwaterNote "Kept your config as $File.bak"
+}
+
+# Prints json, jsonc (comments or trailing commas), or nothing when the text does not parse.
+function Get-StillwaterJsonKind([string]$Text) {
+  foreach ($kind in "json", "jsonc") {
+    $options = [System.Text.Json.JsonDocumentOptions]::new()
+    if ($kind -eq "jsonc") {
+      $options.CommentHandling = [System.Text.Json.JsonCommentHandling]::Skip
+      $options.AllowTrailingCommas = $true
+    }
+    try {
+      [System.Text.Json.JsonDocument]::Parse($Text, $options).Dispose()
+      return $kind
+    } catch { }
+  }
+  return ""
+}
+
+# The one way to change a config the user already has. Copies it first, and writes only a change.
+# With -Json it parses the file before and after, and puts it back when the change broke it. Strict
+# JSON has to stay strict, because apps such as Obsidian do not read comments.
+function Set-StillwaterConfig([string]$File, [string]$Text, [switch]$Json) {
   if ($env:STILLWATER_DRY_RUN -eq "1") { return }
-  if (-not (Test-Path -LiteralPath $File -PathType Leaf) -or (Test-Path -LiteralPath "$File.bak")) { return }
-  if ([string](Get-Content -LiteralPath $File -TotalCount 1) -notmatch 'Stillwater') {
-    Copy-Item -LiteralPath $File -Destination "$File.bak"
+  if (-not (Test-Path -LiteralPath $File -PathType Leaf)) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $File) | Out-Null
+    [System.IO.File]::WriteAllText($File, $Text)
+    return
+  }
+  $was = [System.IO.File]::ReadAllText($File)
+  if ($was -ceq $Text) { return }
+  $before = if ($Json -and $was.Trim()) { Get-StillwaterJsonKind $was }
+  if ($Json -and $was.Trim() -and -not $before) { throw "$File is not valid JSON, so Stillwater left it alone." }
+  $bytes = [System.IO.File]::ReadAllBytes($File)
+  Backup-StillwaterFile $File
+  [System.IO.File]::WriteAllText($File, $Text)
+  if ($Json) {
+    $after = Get-StillwaterJsonKind ([System.IO.File]::ReadAllText($File))
+    if (-not $after -or ($before -eq "json" -and $after -ne "json")) {
+      [System.IO.File]::WriteAllBytes($File, $bytes)
+      throw "$File did not parse after the change, so Stillwater put your version back."
+    }
+  }
+}
+
+# Replaces a whole config with ours.
+function Copy-StillwaterConfig([string]$Src, [string]$Dest) {
+  if ($env:STILLWATER_DRY_RUN -eq "1" -or (Test-StillwaterSamePath $Src $Dest)) { return }
+  if (Test-Path -LiteralPath $Dest -PathType Leaf) {
+    Set-StillwaterConfig $Dest ([System.IO.File]::ReadAllText($Src))
+  } else {
+    Copy-StillwaterFile $Src $Dest
   }
 }
 
@@ -117,8 +181,7 @@ function Set-StillwaterJson([string]$File, [string]$Key, [string]$Value, [switch
   $raw = if (Test-Path -LiteralPath $File -PathType Leaf) { [System.IO.File]::ReadAllText($File) } else { "" }
   if (-not $raw.Trim()) {
     if ($Replace) { return }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $File) | Out-Null
-    [System.IO.File]::WriteAllText($File, "{`n  `"$Key`": $Value`n}`n")
+    Set-StillwaterConfig $File "{`n  `"$Key`": $Value`n}`n" -Json
     return
   }
   $tokens = @([regex]::Matches($raw, '//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|[{}\[\]:,]|[^\s{}\[\]:,"/]+') |
@@ -145,7 +208,7 @@ function Set-StillwaterJson([string]$File, [string]$Key, [string]$Value, [switch
     $tail = if ($tokens[1].Value -ne "}") { "," } elseif ($rest -match '^[ \t]*\}') { "`n" } else { "" }
     $new = $raw.Substring(0, $at) + "`n  `"$Key`": $Value$tail" + $rest
   }
-  if ($new -cne $raw) { [System.IO.File]::WriteAllText($File, $new) }
+  Set-StillwaterConfig $File $new -Json
 }
 
 function Get-StillwaterPalette {
@@ -233,7 +296,7 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
       if ($_.Name -notlike "kayzel.stillwater-theme*") { $map[$_.Name] = $_.Value }
     }
     $obsoleteJson = if ($map.Count -eq 0) { "{}" } else { $map | ConvertTo-Json -Compress }
-    [System.IO.File]::WriteAllText($obsoletePath, $obsoleteJson + "`n")
+    if ($map.Count -lt @($obsolete.PSObject.Properties).Count) { Set-StillwaterConfig $obsoletePath ($obsoleteJson + "`n") -Json }
   }
   $list = @()
   if (Test-Path -LiteralPath $jsonPath) {
@@ -242,13 +305,17 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
     $parsed = $raw | ConvertFrom-Json
     if ($parsed) { $list = @($parsed) }
   }
+  $path = ConvertTo-StillwaterVsCodePath ((Resolve-Path -LiteralPath $Dest).Path)
+  # Already registered. Only the install time would change.
+  $mine = @($list | Where-Object { $_.identifier.id -eq $id })
+  if ($mine.Count -eq 1 -and $mine[0].version -eq $version -and $mine[0].location.path -eq $path) { return }
   $list = @($list | Where-Object { $_.identifier.id -ne $id })
   $entry = [pscustomobject]@{
     identifier = [pscustomobject]@{ id = $id }
     version = $version
     location = [pscustomobject]@{
       '$mid' = 1
-      path = ConvertTo-StillwaterVsCodePath ((Resolve-Path -LiteralPath $Dest).Path)
+      path = $path
       scheme = "file"
     }
     relativeLocation = $folder
@@ -266,7 +333,7 @@ function Register-StillwaterVsCodeExtension([string]$Dest) {
   if ($payload.Count -eq 1 -and $text -notmatch '^\s*\[') {
     $text = "[$text]"
   }
-  [System.IO.File]::WriteAllText($jsonPath, $text + "`n")
+  Set-StillwaterConfig $jsonPath ($text + "`n") -Json
 }
 
 function Invoke-StillwaterCmd([string[]]$Cmd) {

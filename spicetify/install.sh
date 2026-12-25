@@ -115,6 +115,11 @@ case "$ACTION" in
       fi
     fi
     if stillwater_has_cmd spicetify; then
+      # The spicetify command edits its own config, so the copy comes first.
+      config="$(dirname "$(dirname "$dest")")/config-xpui.ini"
+      if [[ "${STILLWATER_DRY_RUN:-0}" != 1 && -f "$config" ]] && ! grep -Eq '^current_theme[[:space:]]*=[[:space:]]*stillwater' "$config"; then
+        stillwater_backup "$config"
+      fi
       stillwater_run spicetify config current_theme stillwater color_scheme stillwater || true
       stillwater_run spicetify config inject_css 1 replace_colors 1 overwrite_assets 1 inject_theme_js "$js" || true
       stillwater_run spicetify apply || true
