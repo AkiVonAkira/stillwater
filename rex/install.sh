@@ -48,7 +48,7 @@ set_palette() {
       key[2] = "use_system_accent_color"; val[2] = "false"
       global = 1
     }
-    global && /^[[:space:]]*\[/ { rest(); global = 0 }
+    global && /^[[:space:]]*\[/ { global = 0; rest() }
     global {
       for (i = 1; i <= 2; i++) {
         if ($0 ~ ("^[[:space:]]*" key[i] "[[:space:]]*=")) {
