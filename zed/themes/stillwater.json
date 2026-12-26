@@ -72,7 +72,7 @@
         "terminal.bright_foreground": "#f8f8f2ff",
         "terminal.dim_foreground": "#8f8f99ff",
         "terminal.ansi.black": "#1d2021ff",
-        "terminal.ansi.bright_black": "#8f8f99ff",
+        "terminal.ansi.bright_black": "#88846fff",
         "terminal.ansi.dim_black": "#1a1c1dff",
         "terminal.ansi.red": "#f44747ff",
         "terminal.ansi.bright_red": "#f92672ff",
