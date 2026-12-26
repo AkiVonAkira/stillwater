@@ -365,15 +365,23 @@ for (const [folder, { files, extra = [], pairs }] of Object.entries(ADAPTERS)) {
   }
   for (const hex of extra) if (hex !== "*" && !seen.has(hex)) problems.push(`${folder} no longer uses ${hex}. Remove it from colors.ts`);
 
-  // Rules under regions.* fade code and comments together, and no grammar VS Code ships has those scopes.
+  // Scopes under regions.* fade code and comments together, and no grammar VS Code ships has them.
   if (folder === "vscode") {
     const [file, text] = texts[0];
-    const least = ratio(named.get("textFaint")!, named.get("canvas")!);
-    for (const m of text.matchAll(/"scope":\s*(\[[^\]]*\]|"[^"]*"),\s*"settings":\s*\{\s*"foreground":\s*"(#[0-9a-f]{6})/gi)) {
-      if (!/\bcomment\b/.test(m[1]) || m[1].includes("regions.")) continue;
-      const got = ratio(m[2], named.get("canvas")!);
-      if (got < least) problems.push(`${file}:${text.slice(0, m.index! + m[0].length).split("\n").length} has a comment in ${m[2]} at ${got.toFixed(2)}:1. Comments need the ${least.toFixed(2)}:1 of the line numbers`);
+    const canvas = named.get("canvas")!;
+    const least = ratio(named.get("textFaint")!, canvas);
+    const { tokenColors } = JSON.parse(text.replace(/,(?=\s*[}\]])/g, "")) as { tokenColors: { scope?: string | string[]; settings: { foreground?: string } }[] };
+    let checked = 0;
+    for (const { scope = [], settings } of tokenColors) {
+      const scopes = (Array.isArray(scope) ? scope : scope.split(",")).map((s) => s.trim());
+      const comment = scopes.find((s) => /\bcomment\b/.test(s) && !s.startsWith("regions."));
+      if (!comment || !settings.foreground) continue;
+      checked++;
+      const alpha = settings.foreground.length > 7 ? parseInt(settings.foreground.slice(7), 16) / 255 : 1;
+      const got = ratio(mix(settings.foreground.slice(0, 7), canvas, alpha), canvas);
+      if (got < least) problems.push(`${file} has ${comment} in ${settings.foreground} at ${got.toFixed(2)}:1. Comments need the ${least.toFixed(2)}:1 of the line numbers`);
     }
+    if (checked === 0) problems.push(`${file} has no rule that colors comments`);
   }
 
   // T3's metadata repeats canvas and accent above the roles the app paints with. Blank it, so lines keep their numbers.
