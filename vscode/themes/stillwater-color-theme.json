@@ -1121,7 +1121,7 @@
 				"comment.block.documentation meta.tag entity"
 			],
 			"settings": {
-				"foreground": "#4F4F51"
+				"foreground": "#6E6E70"
 			}
 		},
 		{
@@ -1999,7 +1999,7 @@
 				"comment string"
 			],
 			"settings": {
-				"foreground": "#575B65",
+				"foreground": "#6F7480",
 				"fontStyle": ""
 			}
 		},
@@ -2314,7 +2314,7 @@
 		{
 			"scope": "comment",
 			"settings": {
-				"foreground": "#575B65",
+				"foreground": "#6F7480",
 				"fontStyle": ""
 			}
 		},
@@ -3409,7 +3409,7 @@
 				"comment.block.documentation meta.tag entity"
 			],
 			"settings": {
-				"foreground": "#4F4F51"
+				"foreground": "#6E6E70"
 			}
 		},
 		{
@@ -4287,7 +4287,7 @@
 				"comment string"
 			],
 			"settings": {
-				"foreground": "#575B65",
+				"foreground": "#6F7480",
 				"fontStyle": ""
 			}
 		},
@@ -4602,7 +4602,7 @@
 		{
 			"scope": "comment",
 			"settings": {
-				"foreground": "#575B65",
+				"foreground": "#6F7480",
 				"fontStyle": ""
 			}
 		},
