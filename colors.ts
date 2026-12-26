@@ -17,6 +17,13 @@ for (const [key, value] of Object.entries(palette)) {
 }
 const inPalette = new Set(named.values());
 
+// Text roles that palette.json has no color for. A pair names one as it names a palette color, and only an adapter with that pair may use the shade.
+const ROLES: { [role: string]: string } = {
+  suggestion: "#7a7662", // quieter than syntax.comment, which it can sit beside
+  deletedFile: "#bf7168", // calmer than error
+};
+const expected = (name: string) => named.get(name) ?? ROLES[name];
+
 // Shades an adapter needs that palette.json does not name. Anything else is drift.
 const LIFT = ["#2a3a3c"]; // hover and active rows
 const DISCORD = ["#000000", "#40a258", "#d83a41", "#cc954c", "#9147ff", "#82838b"]; // shadows, and Discord's own status colors that the theme matches or names in a comment
@@ -30,7 +37,7 @@ const terminal = (bg: string, fg: string, selection: string, red: string, bright
   [fg, bg, "text", "canvas"],
   [fg, selection, "text", "selection"],
   [red, bg, "error", "canvas"],
-  [brightBlack, bg],
+  [brightBlack, bg, "syntax.comment", "canvas"],
   ...(link ? [[link, bg, "accent", "canvas"] as Pair] : []),
 ];
 const discord: Pair[] = [
@@ -157,8 +164,9 @@ const ADAPTERS: { [folder: string]: Adapter } = {
       ["mOnError", "mError", undefined, "error"],
       ["mError", "mSurface", "error", "canvas"],
       ["selectionFg", "selectionBg", "text", "selection"],
-      ["fish_color_autosuggestion", "=canvas"],
+      ["fish_color_autosuggestion", "=canvas", "suggestion"],
       ["fish_color_comment", "=canvas", "syntax.comment"],
+      ["bright>black", "mSurface", "syntax.comment", "canvas"],
     ],
   },
   spicetify: {
@@ -246,6 +254,7 @@ const ADAPTERS: { [folder: string]: Adapter } = {
       ["accent", "bgBase", "accent", "canvas"],
       ["statusError", "bgBase", "error", "canvas"],
       ["statusError", "bgCard", "error", "canvasRaised"],
+      ["brightBlack", "bgBase", "syntax.comment", "canvas"],
     ],
   },
   vscode: {
@@ -258,11 +267,12 @@ const ADAPTERS: { [folder: string]: Adapter } = {
       ["statusBar.foreground", "statusBar.background", "text", "canvas"],
       ["=syntax.variable", "editor.selectionBackground"],
       ["=syntax.comment", "editor.selectionBackground"],
-      ["editorLineNumber.foreground", "editor.background", undefined, "canvas"],
+      ["editorLineNumber.foreground", "editor.background", "textFaint", "canvas"],
       ["gitDecoration.ignoredResourceForeground", "sideBar.background", undefined, "canvas"],
-      ["gitDecoration.deletedResourceForeground", "sideBar.background", undefined, "canvas"],
+      ["gitDecoration.deletedResourceForeground", "sideBar.background", "deletedFile", "canvas"],
       ["textLink.foreground", "editor.background", undefined, "canvas"],
       ["list.errorForeground", "sideBar.background", undefined, "canvas"],
+      ["terminal.ansiBrightBlack", "terminal.background", "syntax.comment", "canvas"],
     ],
   },
   "windows-terminal": { files: ["stillwater.json"], pairs: terminal("background", "foreground", "selectionBackground", "red", "brightBlack") },
@@ -278,7 +288,7 @@ const ADAPTERS: { [folder: string]: Adapter } = {
       ["text.accent", "background", "accent", "canvas"],
       ["error", "background", "error", "canvas"],
       ["error", "surface.background", "error", "canvasRaised"],
-      ["terminal.ansi.bright_black", "terminal.background"],
+      ["terminal.ansi.bright_black", "terminal.background", "syntax.comment", "canvas"],
     ],
   },
 };
@@ -296,10 +306,10 @@ function colors(file: string, text: string): { hex: string; line: number }[] {
 
 type Color = { hex: string; alpha: number; at: string };
 
-// Reads the color of a key, as each app's format writes it. "=name" is a palette color.
+// Reads the color of a key, as each app's format writes it. "=name" is a palette color, and "bright>black" is black in the first bright object.
 function read(files: [string, string][], key: string): Color {
   if (key.startsWith("=")) return { hex: named.get(key.slice(1))!, alpha: 1, at: "palette.json" };
-  const name = key.replace(/[.[\]$]/g, "\\$&");
+  const name = key.replace(/[.[\]$]/g, "\\$&").replace(">", String.raw`"\s*:\s*\{[^}]*"`);
   const re = new RegExp(String.raw`(?:^|[\s"\[=])${name}(?:["\]]*)\s*[:= ]\s*["]?(?:#?([0-9a-f]{6})([0-9a-f]{2})?\b|38;2;(\d+);(\d+);(\d+)|var\((--[\w-]+)\))`, "im");
   for (const [file, text] of files) {
     const m = text.match(re);
@@ -345,11 +355,12 @@ for (const folder of readdirSync(ROOT, { withFileTypes: true })) {
 for (const [folder, { files, extra = [], pairs }] of Object.entries(ADAPTERS)) {
   const texts = files.map((file): [string, string] => [`${folder}/${file}`, readFileSync(join(ROOT, folder, file), "utf8").replace(/\r\n/g, "\n")]);
   const seen = new Set<string>();
+  const roles = new Set(pairs.map(([, , inkName]) => ROLES[inkName ?? ""]));
   for (const [file, text] of texts) {
     for (const { hex, line } of colors(file, text)) {
       seen.add(hex);
       if (hexMap[hex.slice(1)]) problems.push(`${file}:${line} has ${hex}, which hexMap in palette.json replaces with #${hexMap[hex.slice(1)]}`);
-      if (!inPalette.has(hex) && !extra.includes(hex) && !extra.includes("*")) problems.push(`${file}:${line} has ${hex}, which is not in palette.json`);
+      if (!inPalette.has(hex) && !roles.has(hex) && !extra.includes(hex) && !extra.includes("*")) problems.push(`${file}:${line} has ${hex}, which is not in palette.json`);
     }
   }
   for (const hex of extra) if (hex !== "*" && !seen.has(hex)) problems.push(`${folder} no longer uses ${hex}. Remove it from colors.ts`);
@@ -363,7 +374,7 @@ for (const [folder, { files, extra = [], pairs }] of Object.entries(ADAPTERS)) {
       const ink = read(group, inkKey);
       const surface = read(group, surfaceKey);
       for (const [key, color, name] of [[inkKey, ink, inkName], [surfaceKey, surface, surfaceName]] as const) {
-        if (name && color.hex !== named.get(name)) problems.push(`${color.at} ${key} is ${color.hex}, but ${name} in palette.json is ${named.get(name)}`);
+        if (name && color.hex !== expected(name)) problems.push(`${color.at} ${key} is ${color.hex}, but ${name} in ${named.has(name) ? "palette.json" : "colors.ts"} is ${expected(name)}`);
       }
       const canvas = named.get("canvas")!;
       const back = mix(surface.hex, canvas, surface.alpha);

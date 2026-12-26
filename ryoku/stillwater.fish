@@ -14,7 +14,7 @@ set -g fish_color_escape ae81ff
 set -g fish_color_error f44747
 set -g fish_color_cancel f44747
 set -g fish_color_comment 88846f
-set -g fish_color_autosuggestion 6a6656
+set -g fish_color_autosuggestion 7a7662
 set -g fish_color_selection --background=3a4e64
 set -g fish_color_search_match --background=3a4e64
 set -g fish_color_valid_path --underline
