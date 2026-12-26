@@ -365,6 +365,17 @@ for (const [folder, { files, extra = [], pairs }] of Object.entries(ADAPTERS)) {
   }
   for (const hex of extra) if (hex !== "*" && !seen.has(hex)) problems.push(`${folder} no longer uses ${hex}. Remove it from colors.ts`);
 
+  // Rules under regions.* fade code and comments together, and no grammar VS Code ships has those scopes.
+  if (folder === "vscode") {
+    const [file, text] = texts[0];
+    const least = ratio(named.get("textFaint")!, named.get("canvas")!);
+    for (const m of text.matchAll(/"scope":\s*(\[[^\]]*\]|"[^"]*"),\s*"settings":\s*\{\s*"foreground":\s*"(#[0-9a-f]{6})/gi)) {
+      if (!/\bcomment\b/.test(m[1]) || m[1].includes("regions.")) continue;
+      const got = ratio(m[2], named.get("canvas")!);
+      if (got < least) problems.push(`${file}:${text.slice(0, m.index! + m[0].length).split("\n").length} has a comment in ${m[2]} at ${got.toFixed(2)}:1. Comments need the ${least.toFixed(2)}:1 of the line numbers`);
+    }
+  }
+
   // T3's metadata repeats canvas and accent above the roles the app paints with. Blank it, so lines keep their numbers.
   if (folder === "t3") texts[0][1] = texts[0][1].replace(/^[\s\S]*?(?="colors": \{)/, (above) => above.replace(/[^\n]/g, ""));
 
