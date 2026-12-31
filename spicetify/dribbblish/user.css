@@ -7,3 +7,13 @@
 :root {
     --corner-radius: 16px;
 }
+
+/* Dribbblish restarts a one-second transition on every playback update. */
+.playback-bar .x-progressBar-fillColor,
+.playback-bar .progress-bar__slider {
+    transition: none;
+}
+
+.playback-bar .prog-tooltip {
+    transition-property: opacity;
+}
