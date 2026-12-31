@@ -128,11 +128,13 @@
   background-image: var(--ob-twinkle);
   background-size: 288px 96px;
   background-repeat: repeat-x;
-  animation: ob-twinkle 4.8s ease-in-out infinite alternate;
+  animation: ob-twinkle 4.8s steps(5, jump-none) infinite alternate;
 }
 
 @keyframes ob-twinkle {
   from { opacity: .45; }
+  30% { opacity: .56; animation-timing-function: steps(13, jump-none); }
+  70% { opacity: .89; }
   to { opacity: 1; }
 }
 
