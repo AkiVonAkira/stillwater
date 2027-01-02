@@ -15,6 +15,7 @@ const HASH_VERSION = new RegExp(String.raw`^(#\s*version\s+)(${SEMVER})()`, "m")
 
 const STAMPS: [string, RegExp][] = [
   ["palette.json", JSON_VERSION],
+  ["noctalia/Stillwater.json", JSON_VERSION],
   ["vscode/package.json", JSON_VERSION],
   ["obsidian/manifest.json", JSON_VERSION],
   ["prism/theme.json", JSON_VERSION],

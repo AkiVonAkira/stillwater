@@ -30,6 +30,7 @@ In the picker, ← and → pick the base theme for apps that have more than one.
 - [Helix](https://helix-editor.com)
 - [Kitty](https://sw.kovidgoyal.net/kitty/)
 - [Neovim](https://neovim.io)
+- [Noctalia v5](https://noctalia.dev) (Linux). If the shell was offline during install, run `noctalia msg color-scheme-set custom Stillwater` once it starts.
 - [Obsidian](https://obsidian.md)
 - [Prism Launcher](https://prismlauncher.org)
 - [Rex](https://www.superlogical.com/rex) (Windows; on macOS, import the Ghostty theme)

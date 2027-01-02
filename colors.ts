@@ -104,6 +104,19 @@ const ADAPTERS: { [folder: string]: Adapter } = {
       ["inactive_tab_foreground", "inactive_tab_background", "textMuted", "canvasOverlay"],
     ],
   },
+  noctalia: {
+    files: ["Stillwater.json"],
+    pairs: [
+      ["on_surface", "surface", "text", "canvas"],
+      ["on_surface_variant", "surface_container", "warm", "canvasRaised"],
+      ["on_primary", "primary", "onAccent", "accent"],
+      ["on_secondary", "secondary", "onAccent", "warm"],
+      ["on_tertiary", "tertiary", "onAccent", "warning"],
+      ["on_error", "error", "canvasOverlay", "error"],
+      ["on_hover", "hover", "onAccent", "accentHover"],
+      ["selection_fg", "selection_bg", "text", "selection"],
+    ],
+  },
   neovim: {
     files: ["colors/stillwater.lua"],
     pairs: [

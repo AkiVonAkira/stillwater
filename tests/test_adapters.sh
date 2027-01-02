@@ -61,6 +61,7 @@ seed() {
   put "$rex/config.ini" '[server]\ntailscale_enabled = true\n'
   put "$(app_dir Vencord)/settings.json" '{}'
   put "$(app_dir equicord)/settings.json" '{}'
+  put "$(app_dir noctalia)/config.toml" '[bar]\nenabled = true'
   put .config/ryoku/theme.json '{"mode": "dark", "followWallpaper": true}'
   put .config/fish/user.fish 'set -g other 2\nset -g mine 1'
 }
@@ -173,7 +174,7 @@ check() {
   for file in "$ROOT"/*/install.sh; do
     id="$(basename "$(dirname "$file")")"
     if [[ "$id" == vscode ]]; then id=cursor; fi
-    if [[ "$id" == ryoku && "$OS" != linux ]]; then continue; fi
+    if [[ ( "$id" == ryoku || "$id" == noctalia ) && "$OS" != linux ]]; then continue; fi
     printf '%s\n' "$out" | grep -E " found +current .* $id +" >/dev/null || fail "$mode: $id is not installed. A new adapter needs its folder and a config in seed(). $out"
   done
   out="$(run "$mode" --all 2>&1)" || fail "$mode: a second --all exited non-zero"

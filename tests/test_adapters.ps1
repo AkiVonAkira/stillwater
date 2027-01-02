@@ -63,6 +63,7 @@ try {
   Put "$spotifast/settings.json" '{"volume": 37}'
   Put ".config/zed/settings.json" '{"terminal": {"theme": "mine"}, "theme": "Old", "vim_mode": true}'
   Put ".config/sublime-text/Packages/User/Preferences.sublime-settings" '{"color_scheme": "Old", "font_size": 11}'
+  Put ".config/noctalia/config.toml" "[bar]`nenabled = true"
   Put ".config/kitty/kitty.conf" 'font_size 11'
   # Windows makes symbolic links only for an administrator or in developer mode.
   New-Item -ItemType Directory -Force -Path (Join-Path $H ".config/btop") | Out-Null

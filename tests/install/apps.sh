@@ -119,3 +119,27 @@ printf '%s\n' "$out" | grep -q 'Import Stillwater.harborstyle' || fail "Harbor n
 # An adapter run on its own, without install.sh exporting STILLWATER_ROOT, finds the repo itself.
 out="$(env -u STILLWATER_ROOT "$BASH_EXE" "$ROOT/t3/install.sh" status 2>&1)" || fail "t3/install.sh status run directly exited non-zero: $out"
 if printf '%s\n' "$out" | grep -q 'unbound variable'; then fail "t3/install.sh status run directly: $out"; fi
+
+if [[ "$OS" == linux ]]; then
+  printf '#!/usr/bin/env bash\n: >"%s/ipc"\n' "$TMP" >"$TMP/bin/noctalia"
+  chmod +x "$TMP/bin/noctalia"
+  palette="$TMP/$(app_dir noctalia)/palettes/Stillwater.json"
+  mkdir -p "${palette%/*}"
+  printf '%s\n' '{"dark":{}}' >"$palette"
+  "$BASH_EXE" "$ROOT/install.sh" --dry-run noctalia >/dev/null
+  grep -qx '{"dark":{}}' "$palette" || fail "Noctalia dry run changed the palette"
+  "$BASH_EXE" "$ROOT/install.sh" noctalia >/dev/null
+  grep -qx '{"dark":{}}' "$palette.bak" || fail "Noctalia should keep the original palette"
+  [[ ! -e "$TMP/ipc" ]] || fail "Noctalia should not contact the live shell from a test home"
+  "$NODE" - "$palette" "$ROOT/palette.json" <<'JS'
+const assert = require("node:assert/strict");
+const {version, palette} = require(process.argv[3]);
+const theme = require(process.argv[2]);
+assert.equal(theme.version, 2);
+assert.equal(theme.stillwater.version, version);
+assert.equal(theme.dark.primary, palette.accent);
+assert.equal(theme.dark.on_primary, palette.onAccent);
+assert.equal(theme.dark.surface, palette.canvas);
+assert.equal(theme.dark.on_surface, palette.text);
+JS
+fi
